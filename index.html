@@ -2858,11 +2858,17 @@ html.erp-dark .sidebar img{filter:none}
             <div id="p-opening-fields" class="d-none">
                 <div class="form-section-title">رصيد أول المدة</div>
                 <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-bold">رصيد أول المدة (ج.م)</label>
-                        <input id="p-opening-balance" type="number" min="0" step="any" class="form-control" value="0">
-                    </div>
-                    <div class="col-md-8">
+                    <div class="col-6 col-md-2">
+<label class="form-label small fw-bold text-success">رصيد مدين (ج.م)</label>
+<input id="p-opening-debit" type="number" min="0" step="any" class="form-control" value="0">
+<div class="form-text" id="p-opening-debit-hint"></div>
+</div>
+<div class="col-6 col-md-2">
+<label class="form-label small fw-bold text-danger">رصيد دائن (ج.م)</label>
+<input id="p-opening-credit" type="number" min="0" step="any" class="form-control" value="0">
+<div class="form-text" id="p-opening-credit-hint"></div>
+</div>
+<div class="col-md-8">
                         <label class="form-label small fw-bold">البيان</label>
                         <textarea id="p-opening-description" class="form-control" rows="2" placeholder="وصف رصيد أول المدة"></textarea>
                     </div>
@@ -4975,7 +4981,10 @@ async function collectJobPayment(jobId) {
         document.getElementById('p-phone').value = presetPhone || ed.phone || '';
         document.getElementById('p-address').value = presetAddress || ed.address || '';
         document.getElementById('p-date').value = ed.tx_date || new Date().toISOString().slice(0, 10);
-        document.getElementById('p-opening-balance').value = '0';
+        document.getElementById('p-opening-debit').value = document.getElementById('p-opening-credit').value = '0';
+    const supplierForm = document.getElementById('p-kind').value === 'مورد';
+    document.getElementById('p-opening-debit-hint').textContent = supplierForm ? 'لينا عند المورد' : 'على العميل لينا';
+    document.getElementById('p-opening-credit-hint').textContent = supplierForm ? 'للمورد علينا' : 'للعميل علينا';
         document.getElementById('p-opening-description').value = '';
         document.getElementById('p-desc').value = ed.description || (editRow ? (editRow.item_name || '') : '');
         document.getElementById('p-payment-method').value = ed.payment_method || '';
@@ -5245,12 +5254,17 @@ async function saveNewParty(kind, name) {
         return;
     }
 
-    const openingBalance = Number(document.getElementById('p-opening-balance').value);
-    if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+    const debit = Number(document.getElementById('p-opening-debit').value || 0), credit = Number(document.getElementById('p-opening-credit').value || 0);
+    if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0) {
         alert('يرجى إدخال رصيد أول مدة صحيح لا يقل عن صفر.');
         return;
     }
-
+    if (debit && credit) {
+        alert('اكتب الرصيد في خانة واحدة فقط: مدين أو دائن.');
+        return;
+    }
+    // الرصيد الموجب = مستحق (على العميل، أو للمورد)، والسالب عكسه
+    const openingBalance = kind === 'مورد' ? credit - debit : debit - credit;
     const isSup = kind === 'مورد';
     const pool = isSup ? cachePOs.filter(p => p.po_code !== 'STK-MOVE') : cacheAccs.filter(a => a.invoice_type === 'عميل');
     const codeNum = parseInt(document.getElementById('p-code').value, 10) || getNextNumericCode(pool, kind);
@@ -5271,7 +5285,7 @@ async function saveNewParty(kind, name) {
         unit_price: openingBalance,
         gross_amount: openingBalance
     };
-    const status = openingBalance > 0 ? 'متبقي' : 'مسدد';
+    const status = openingBalance !== 0 ? 'متبقي' : 'مسدد';
     const payload = isSup
         ? {
             po_code: String(codeNum),
@@ -5913,6 +5927,10 @@ function openPartyDetails(kind, encodedName) {
             const emit = r => { rows.push({ date, code: d.supplier_move_code || '', permit: first ? (d.permit_no || '') : '', ...r }); first = false; };
             const note = [d.receipt_no ? 'إذن قبض ' + formatVoucherDisplay('in', d.receipt_no) : '', d.extra_note || ''].filter(Boolean).join(' | ');
             const cut = () => { if (bd) emit({ desc: 'خصم من إجمالي الرصيد', unit: '-', qty: '-', price: '-', value: -bd, debit: -bd, credit: 0, note: '' }); };
+        if (d.opening_balance) {   // رصيد أول المدة: الموجب يزود الرصيد والسالب ينقصه
+            emit({ desc: d.description || 'رصيد أول المدة', unit: '-', qty: '-', price: '-', value: totalVal, debit: Math.max(0, totalVal), credit: Math.max(0, -totalVal) + rec.paidVal, note });
+            cut(); return;
+        }
         const items = customerRecItems(rec), paid = rec.paidVal, disc = num(d.discount_val), tax = num(d.tax_val);
             const dash = { unit: '-', qty: '-', price: '-' };
             if (!items.length) {                                              // حركة دفعة (أو رصيد بدون بنود)
