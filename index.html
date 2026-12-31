@@ -5620,6 +5620,34 @@ async function saveNewParty(kind, name) {
         return Array.from(map.values());
     }
 
+    // فصل رصيد أول المدة لخانة المدين أو الدائن عند العرض (مع الحفاظ على الرصيد الصافي كما هو)
+    function partyDisplayAmounts(rec) {
+        const d = rec?.d || {};
+        const isOpening = Boolean(d.opening_balance) || d.record_kind === 'opening_balance';
+        const total = Number(rec?.totalVal) || 0;
+        const paid = Number(rec?.paidVal) || 0;
+        if (isOpening) {
+            return {
+                isOpening: true,
+                mainVal: Math.max(0, total),
+                otherVal: Math.max(0, -total) + paid,
+                displayValue: Math.abs(total)
+            };
+        }
+        return { isOpening: false, mainVal: total, otherVal: paid, displayValue: total };
+    }
+
+    function partyDisplayTotals(g, jobsSum = 0, jobsCollected = 0) {
+        let main = Number(jobsSum) || 0;
+        let other = Number(jobsCollected) || 0;
+        (g?.records || []).forEach(rec => {
+            const a = partyDisplayAmounts(rec);
+            main += a.mainVal;
+            other += a.otherVal;
+        });
+        return { main, other, balance: main - other };
+    }
+
     function renderPartyTable(kind, tbodyId, tfootId) {
         const groups = groupParties(kind);
         const tableName = kind === 'عميل' ? 'invoices' : 'purchase_orders';
@@ -5632,9 +5660,10 @@ async function saveNewParty(kind, name) {
             const relatedJobs = getJobsForParty(kind, g.name, g.code);
             const jobsSum = relatedJobs.reduce((s, j) => s + Number(j.price || 0), 0);
             const jobsCollected = relatedJobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0);
-            const colA = g.totalAmount + (kind === 'عميل' ? jobsSum : 0);
-            const colB = g.paidAmount + (kind === 'عميل' ? jobsCollected : 0);
-            const bal = colA - colB;
+            const dispTotals = partyDisplayTotals(g, kind === 'عميل' ? jobsSum : 0, kind === 'عميل' ? jobsCollected : 0);
+            const colA = dispTotals.main;
+            const colB = dispTotals.other;
+            const bal = dispTotals.balance;
 
             grandA += colA;
             grandB += colB;
@@ -5675,8 +5704,13 @@ function printAllParties(kind) {
     let A = 0, B = 0;
     const rows = groupParties(kind).map(g => {
         const jobs = cust ? getJobsForParty(kind, g.name, g.code) : [];
-        const a = g.totalAmount + jobs.reduce((s, j) => s + Number(j.price || 0), 0);
-        const b = g.paidAmount + jobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0);
+        const dispTotals = partyDisplayTotals(
+            g,
+            jobs.reduce((s, j) => s + Number(j.price || 0), 0),
+            jobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0)
+        );
+        const a = dispTotals.main;
+        const b = dispTotals.other;
         A += a; B += b;
         return { code: g.code, name: g.name, phone: g.phone, a, b };
     }).sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true }));
@@ -5705,9 +5739,10 @@ function openPartyDetails(kind, encodedName) {
         const relatedJobs = getJobsForParty(kind, g.name, g.code);
         const jobsTotalAmount = relatedJobs.reduce((s, j) => s + Number(j.price || 0), 0);
         const jobsCollectedAmount = relatedJobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0);
-        const effectiveTotal = g.totalAmount + (!isSup ? jobsTotalAmount : 0);
-        const effectivePaid = g.paidAmount + (!isSup ? jobsCollectedAmount : 0);
-        const balanceTotal = effectiveTotal - effectivePaid;
+        const dispTotals = partyDisplayTotals(g, !isSup ? jobsTotalAmount : 0, !isSup ? jobsCollectedAmount : 0);
+        const effectiveTotal = dispTotals.main;
+        const effectivePaid = dispTotals.other;
+        const balanceTotal = dispTotals.balance;
         const tableName = isSup ? 'purchase_orders' : 'invoices';
 
         document.getElementById('party-details-title').innerText =
@@ -5755,9 +5790,11 @@ function openPartyDetails(kind, encodedName) {
 
         let runningBal = 0;
         const ledgerRowsHtml = g.records.length ? g.records.map(rec => {
-            runningBal += (rec.totalVal - rec.paidVal);
+            const disp = partyDisplayAmounts(rec);
+            runningBal += (disp.mainVal - disp.otherVal);
             const qty = rec.d.quantity ?? rec.row.quantity ?? 0;
-            const unitPrice = Number(rec.d.unit_price ?? 0);
+            const rawUnitPrice = Number(rec.d.unit_price ?? 0);
+            const unitPrice = disp.isOpening ? Math.abs(rawUnitPrice) : rawUnitPrice;
             const methodBadge = rec.d.payment_method ? `<span class="badge bg-info-subtle text-dark border ms-1">${rec.d.payment_method}</span>` : '';
             if (isSup) {
                 return `
@@ -5766,10 +5803,10 @@ function openPartyDetails(kind, encodedName) {
                         <td>${rec.d.description || rec.row.item_name || '-'} ${methodBadge}</td>
                         <td class="fw-bold text-primary">${rec.d.supplier_move_code || '-'}</td>
                         <td>${rec.d.permit_no || '-'}</td>
-                        <td>${qty}</td>
-                        <td>${unitPrice ? unitPrice.toLocaleString() : '-'}</td>
-                        <td class="fw-bold">${rec.totalVal ? rec.totalVal.toLocaleString() : '-'}</td>
-                        <td class="text-danger fw-bold">${rec.paidVal ? rec.paidVal.toLocaleString() : '-'}</td>
+                        <td>${disp.isOpening ? '-' : qty}</td>
+                        <td>${disp.isOpening ? '-' : (unitPrice ? unitPrice.toLocaleString() : '-')}</td>
+                        <td class="fw-bold">${disp.mainVal ? disp.mainVal.toLocaleString() : '-'}</td>
+                        <td class="text-danger fw-bold">${disp.otherVal ? disp.otherVal.toLocaleString() : '-'}</td>
                         <td class="fw-bold">${runningBal.toLocaleString()}</td>
                         <td class="no-print" onclick="event.stopPropagation()">
                             <button class="btn btn-sm btn-outline-primary py-0 px-2 me-1" onclick="bootstrap.Modal.getInstance(document.getElementById('partyDetailsModal'))?.hide(); openEditPartyTx('مورد', ${rec.row.id});">✏️</button>
@@ -5782,12 +5819,12 @@ function openPartyDetails(kind, encodedName) {
                     <tr class="clickable-row" onclick="bootstrap.Modal.getInstance(document.getElementById('partyDetailsModal'))?.hide(); openEditPartyTx('عميل', ${rec.row.id});">
                         <td>${rec.d.tx_date || '-'}</td>
                         <td>${rec.d.description || '-'} ${methodBadge}</td>
-                        <td>${rec.d.unit || '-'}</td>
-                        <td>${qty}</td>
-                        <td>${unitPrice ? unitPrice.toLocaleString() : '-'}</td>
-                        <td>${rec.totalVal.toLocaleString()}</td>
-                        <td class="fw-bold">${rec.totalVal.toLocaleString()}</td>
-                        <td class="text-success fw-bold">${rec.paidVal ? rec.paidVal.toLocaleString() : ''}</td>
+                        <td>${disp.isOpening ? '-' : (rec.d.unit || '-')}</td>
+                        <td>${disp.isOpening ? '-' : qty}</td>
+                        <td>${disp.isOpening ? '-' : (unitPrice ? unitPrice.toLocaleString() : '-')}</td>
+                        <td>${disp.displayValue.toLocaleString()}</td>
+                        <td class="fw-bold">${disp.mainVal ? disp.mainVal.toLocaleString() : ''}</td>
+                        <td class="text-success fw-bold">${disp.otherVal ? disp.otherVal.toLocaleString() : ''}</td>
                         <td class="fw-bold">${runningBal.toLocaleString()}</td>
                         <td>${rec.d.extra_note || ''}</td>
                         <td class="no-print" onclick="event.stopPropagation()">
@@ -5927,8 +5964,8 @@ function openPartyDetails(kind, encodedName) {
             const emit = r => { rows.push({ date, code: d.supplier_move_code || '', permit: first ? (d.permit_no || '') : '', ...r }); first = false; };
             const note = [d.receipt_no ? 'إذن قبض ' + formatVoucherDisplay('in', d.receipt_no) : '', d.extra_note || ''].filter(Boolean).join(' | ');
             const cut = () => { if (bd) emit({ desc: 'خصم من إجمالي الرصيد', unit: '-', qty: '-', price: '-', value: -bd, debit: -bd, credit: 0, note: '' }); };
-        if (d.opening_balance) {   // رصيد أول المدة: الموجب يزود الرصيد والسالب ينقصه
-            emit({ desc: d.description || 'رصيد أول المدة', unit: '-', qty: '-', price: '-', value: totalVal, debit: Math.max(0, totalVal), credit: Math.max(0, -totalVal) + rec.paidVal, note });
+        if (d.opening_balance || d.record_kind === 'opening_balance') {   // رصيد أول المدة: الموجب يزود الرصيد والسالب ينقصه
+            emit({ desc: d.description || 'رصيد أول المدة', unit: '-', qty: '-', price: '-', value: Math.abs(totalVal), debit: Math.max(0, totalVal), credit: Math.max(0, -totalVal) + rec.paidVal, note });
             cut(); return;
         }
         const items = customerRecItems(rec), paid = rec.paidVal, disc = num(d.discount_val), tax = num(d.tax_val);
@@ -6026,9 +6063,10 @@ function openPartyDetails(kind, encodedName) {
         const jobsTotalAmount = relatedJobs.reduce((s, j) => s + Number(j.price || 0), 0);
         const jobsCollectedAmount = relatedJobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0);
 
-        const effectiveTotal = g.totalAmount + (!isSup ? jobsTotalAmount : 0);
-        const effectivePaid = g.paidAmount + (!isSup ? jobsCollectedAmount : 0);
-        const balanceTotal = effectiveTotal - effectivePaid;
+        const dispTotals = partyDisplayTotals(g, !isSup ? jobsTotalAmount : 0, !isSup ? jobsCollectedAmount : 0);
+        const effectiveTotal = dispTotals.main;
+        const effectivePaid = dispTotals.other;
+        const balanceTotal = dispTotals.balance;
         const todayStr = new Date().toISOString().slice(0, 10);
         return buildCustomerStatementSheet(g, isSup ? [] : relatedJobs, effectiveTotal, effectivePaid, balanceTotal, todayStr, isSup);
 
@@ -6407,9 +6445,10 @@ function openPartyDetails(kind, encodedName) {
         const relatedJobs = isSup ? [] : getJobsForParty('عميل', g.name, g.code);
         const jobsTotalAmount = relatedJobs.reduce((s, j) => s + Number(j.price || 0), 0);
         const jobsCollectedAmount = relatedJobs.reduce((s, j) => s + Number(safeJson(j.notes).collected_amount || 0), 0);
-        const effectiveTotal = g.totalAmount + jobsTotalAmount;
-        const effectivePaid = g.paidAmount + jobsCollectedAmount;
-        const balanceTotal = effectiveTotal - effectivePaid;
+        const dispTotals = partyDisplayTotals(g, jobsTotalAmount, jobsCollectedAmount);
+        const effectiveTotal = dispTotals.main;
+        const effectivePaid = dispTotals.other;
+        const balanceTotal = dispTotals.balance;
 
         const summaryMsg = isSup
             ? `السيد / ${g.name}\nكشف حساب مورد — الاتحاد الهندسي للصناعات المتطورة\nإجمالي التوريد: ${effectiveTotal.toLocaleString()} ج.م\nإجمالي المسدد: ${effectivePaid.toLocaleString()} ج.م\nالمتبقي لكم: ${balanceTotal.toLocaleString()} ج.م`
