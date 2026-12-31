@@ -1429,7 +1429,7 @@ html.erp-dark .sidebar img{filter:none}
                 <button type="button" id="submenu-acc-purchasing" class="nav-subbtn" onclick="openAccountingPurchasing(this)"><span>🛒</span><span>المشتريات</span></button>
 <button type="button" class="nav-subbtn d-none" id="menu-hr" onclick="openHr(this)"><span>👷</span> <span>المرتبات</span></button>
 <button type="button" class="nav-subbtn d-none" id="menu-attend" onclick="openAtt(this)"><span>⏰</span> <span>الحضور والانصراف</span></button>
-<button type="button" class="nav-subbtn d-none" id="menu-loans" onclick="openLoans(this)"><span>💳</span> <span>سلفة طويلة الأمد</span></button>
+<button type="button" class="nav-subbtn d-none" id="menu-loans" onclick="openLoans(this)"><span>💳</span> <span>سلفة طويلة الأجل</span></button>
                 <button type="button" id="submenu-acc-treasury" class="nav-subbtn" onclick="openAccountingSubSection('treasury', this)"><span>🏦</span><span>الخزنة</span></button>
                 <button type="button" id="submenu-acc-finance" class="nav-subbtn" onclick="openFinance(this)"><span>📒</span><span>المركز المالي</span></button>
 <button type="button" id="submenu-acc-coa" class="nav-subbtn" onclick="openAccountingSubSection('coa', this)"><span>🌳</span><span>دليل الحسابات</span></button>
@@ -2035,7 +2035,7 @@ html.erp-dark .sidebar img{filter:none}
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <button type="button" class="btn btn-dark" onclick="loansPrintAll()">🖨️ طباعة الكشف</button>
-                        <button type="button" class="btn btn-outline-success" onclick="exportExcel('loans-body','السلف طويلة الأمد')">📥 تصدير Excel</button>
+                        <button type="button" class="btn btn-outline-success" onclick="exportExcel('loans-body','السلف طويلة الأجل')">📥 تصدير Excel</button>
                     </div>
                 </div>
                 <div id="loans-kpis" class="row g-2 mb-3"></div>
@@ -3523,7 +3523,7 @@ html.erp-dark .sidebar img{filter:none}
         home: 'مهامي',
         hr: 'المرتبات',
         attend: 'الحضور والانصراف',
-        loans: 'سلفة طويلة الأمد (القروض الحسنة)',
+        loans: 'سلفة طويلة الأجل',
         finance: 'المركز المالي والقوائم',
         machines: '⚙️ ماكينات الشغل ومتابعة التشغيل'
     };
@@ -12508,13 +12508,13 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
   };
 
   // ===== دليل الاستخدام =====
-  const HELP = { home: "اضغط على الزر الكبير للمهمة التي تريدها.\nالتنبيهات تظهر تحت الأزرار.", hr: "أضف الموظفين مرة واحدة.\nكل يوم: اضغط «الكل حاضر» ثم عدّل الغائب.\nسجل السلف والخصومات وقت حدوثها.\nآخر الشهر اطبع كشف المرتبات.", loans: "أضف السلفة طويلة الأمد (قرض حسن) وحدد اسم الموظف وقيمة السلفة والقسط الشهري.\nكل حركة صرف أو سداد بتتكوّد تلقائياً (LN-... / LP-...).\nاضغط على اسم الموظف أو «كشف» لمتابعة كل الدفعات والمتبقي بعد كل حركة وطباعة الكشف.", machines: "أضف الماكينة واكتب سعر ساعتها.\nسجل التشغيل أو العطل من زر «تشغيل / عطل».\nمن تبويب الصيانة حدد كل كم ساعة.",
+  const HELP = { home: "اضغط على الزر الكبير للمهمة التي تريدها.\nالتنبيهات تظهر تحت الأزرار.", hr: "أضف الموظفين مرة واحدة.\nكل يوم: اضغط «الكل حاضر» ثم عدّل الغائب.\nسجل السلف والخصومات وقت حدوثها.\nآخر الشهر اطبع كشف المرتبات.", loans: "أضف السلفة طويلة الأجل وحدد اسم الموظف وقيمة السلفة والقسط الشهري.\nكل حركة صرف أو سداد بتتكوّد تلقائياً (LN-... / LP-...).\nاضغط على اسم الموظف أو «كشف» لمتابعة كل الدفعات والمتبقي بعد كل حركة وطباعة الكشف.", machines: "أضف الماكينة واكتب سعر ساعتها.\nسجل التشغيل أو العطل من زر «تشغيل / عطل».\nمن تبويب الصيانة حدد كل كم ساعة.",
     accounting: "سجل حركة العميل أو المورد من كشفه.\nالإذن لا يُحسب إلا بعد تأكيده من الخزنة.", finance: "سجل الأرصدة الافتتاحية أولاً بمساعدة المحاسب.\nراجع التنبيهات الصفراء.", other: "اختر القسم من القائمة الجانبية.\nاستخدم «بحث سريع» للوصول لأي عميل أو قسم." };
   const help = document.createElement("button"); help.type = "button"; help.className = "btn btn-warning fw-bold"; help.textContent = "❓ مساعدة";
   help.onclick = () => { const s = document.querySelector(".section-box:not(.d-none)")?.id.replace("sec-", ""); uiConfirm("طريقة الاستخدام:\n\n" + (HELP[s] || HELP.other)); };
   $("erp-actions").appendChild(help);
 
-  // ===== السلفة طويلة الأمد (قرض حسن) =====
+  // ===== السلفة طويلة الأجل =====
   const loanCodeNum = c => { const m = String(c || "").match(/(\d+)\s*$/); return m ? Number(m[1]) : 0; };
   const nextLoanCode = (list, prefix) => `${prefix}-${String(Math.max(0, ...list.map(x => loanCodeNum(x.code))) + 1).padStart(4, "0")}`;
   const empNameMap = () => Object.fromEntries(of("emp").map(e => [e.id, e.name]));
@@ -12574,7 +12574,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     const fAmt = filtered.reduce((t, x) => t + x.s.amount, 0), fPaid = filtered.reduce((t, x) => t + x.s.paid, 0), fRem = Math.round((fAmt - fPaid) * 100) / 100;
     const foot = filtered.length ? `<tr class="table-primary fw-bold"><td colspan="3" class="text-start">الإجمالي (${filtered.length})</td><td>${f(fAmt)}</td><td></td><td class="text-success">${f(fPaid)}</td><td class="${fRem > 0 ? "text-danger" : "text-success"}">${f(fRem)}</td><td colspan="4"></td></tr>` : "";
     $("loans-body").innerHTML = (error ? `<div class="alert alert-warning">${error}</div>` : "") +
-      `<h5 class="fw-bold mb-2">💳 كشف السلف طويلة الأمد (القروض الحسنة)</h5>` +
+      `<h5 class="fw-bold mb-2">💳 كشف السلف طويلة الأجل</h5>` +
       table(["كود السلفة", "اسم الموظف", "تاريخ الصرف", "قيمة السلفة", "القسط الشهري", "المدفوع", "المتبقي", "الدفعات", "السداد", "الحالة", "إجراءات"], rowsHtml + foot);
 
     // سجل كل الحركات المكودة (صرف + سداد) مع المتبقي بعد كل حركة
@@ -12626,7 +12626,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     $("lf-monthly").value = l && num(l.monthly) ? num(l.monthly) : "";
     $("lf-date").value = l ? (l.date || today()) : today();
     $("lf-note").value = l ? (l.note || "") : "";
-    $("lf-title").textContent = l ? `✏️ تعديل سلفة (${l.code || ""})` : "➕ إضافة سلفة طويلة الأمد (قرض حسن)";
+    $("lf-title").textContent = l ? `✏️ تعديل سلفة (${l.code || ""})` : "➕ إضافة سلفة طويلة الأجل";
     $("loan-form").classList.remove("d-none");
   };
   let loanBusy = false;
@@ -12718,7 +12718,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
       <td class="fw-bold text-primary text-nowrap">${esc(l.code || "-")}</td>
       <td class="text-nowrap">${esc(l.date || "-")}</td>
       <td>-</td>
-      <td class="text-start fw-bold">صرف سلفة طويلة الأمد (قرض حسن)</td>
+      <td class="text-start fw-bold">صرف سلفة طويلة الأجل</td>
       <td>-</td>
       <td class="fw-bold">${f(s.amount)}</td>
       <td>-</td>
@@ -12744,7 +12744,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     const head = ["كود الحركة", "التاريخ", "عن شهر", "البيان", "طريقة السداد", "قيمة السلفة", "المدفوع", "المتبقي بعد الحركة", "ملاحظات"].concat(forPrint ? [] : [""]);
     const box = (t, v, c) => `<div class="col-4"><div class="border rounded-3 p-2 text-center h-100"><div class="small text-muted">${t}</div><div class="fw-bold fs-5 ${c}">${v}</div></div></div>`;
     return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-        <div><h5 class="fw-bold mb-1">كشف سلفة طويلة الأمد (قرض حسن) — ${esc(name)}</h5><div class="small text-muted">كود السلفة: <strong class="text-primary">${esc(l.code || "-")}</strong> | تاريخ الصرف: <strong>${esc(l.date || "-")}</strong> | القسط الشهري المتفق عليه: <strong>${num(l.monthly) ? f(num(l.monthly)) + " ج.م" : "غير محدد"}</strong> | الحالة: <strong>${s.closed ? "مسددة بالكامل ✅" : "سارية"}</strong></div>${l.note ? `<div class="small mt-1">ملاحظات: ${esc(l.note)}</div>` : ""}</div>
+        <div><h5 class="fw-bold mb-1">كشف سلفة طويلة الأجل — ${esc(name)}</h5><div class="small text-muted">كود السلفة: <strong class="text-primary">${esc(l.code || "-")}</strong> | تاريخ الصرف: <strong>${esc(l.date || "-")}</strong> | القسط الشهري المتفق عليه: <strong>${num(l.monthly) ? f(num(l.monthly)) + " ج.م" : "غير محدد"}</strong> | الحالة: <strong>${s.closed ? "مسددة بالكامل ✅" : "سارية"}</strong></div>${l.note ? `<div class="small mt-1">ملاحظات: ${esc(l.note)}</div>` : ""}</div>
       </div>
       <div class="row g-2 mb-3">${box("قيمة السلفة", f(s.amount) + " ج.م", "text-primary")}${box("إجمالي المدفوع", f(s.paid) + " ج.م", "text-success")}${box("المتبقي", f(s.rem) + " ج.م", s.rem > 0 ? "text-danger" : "text-success")}</div>
       <div class="progress mb-3" style="height:10px"><div class="progress-bar ${s.closed ? "bg-success" : "bg-primary"}" style="width:${s.pct}%"></div></div>
@@ -12848,7 +12848,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
       <div class="col-6"><label class="small fw-bold">القسط الشهري (اختياري)</label><input id="lf-monthly" type="number" min="0" step="any" class="form-control" placeholder="مثال: 1000"></div>
     </div>
     <label class="small fw-bold">تاريخ صرف السلفة *</label><input id="lf-date" type="date" class="form-control mb-2">
-    <label class="small fw-bold">البيان / ملاحظات</label><textarea id="lf-note" class="form-control mb-3" rows="2" placeholder="مثال: قرض حسن يُسدد على 10 أقساط شهرية"></textarea>
+    <label class="small fw-bold">البيان / ملاحظات</label><textarea id="lf-note" class="form-control mb-3" rows="2" placeholder="مثال: سلفة تُسدد على 10 أقساط شهرية"></textarea>
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-secondary" onclick="document.getElementById('loan-form').classList.add('d-none')">إلغاء</button>
       <button type="button" class="btn btn-primary fw-bold" onclick="loanStore()">حفظ السلفة</button>
