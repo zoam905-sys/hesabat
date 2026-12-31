@@ -1429,6 +1429,7 @@ html.erp-dark .sidebar img{filter:none}
                 <button type="button" id="submenu-acc-purchasing" class="nav-subbtn" onclick="openAccountingPurchasing(this)"><span>🛒</span><span>المشتريات</span></button>
 <button type="button" class="nav-subbtn d-none" id="menu-hr" onclick="openHr(this)"><span>👷</span> <span>المرتبات</span></button>
 <button type="button" class="nav-subbtn d-none" id="menu-attend" onclick="openAtt(this)"><span>⏰</span> <span>الحضور والانصراف</span></button>
+<button type="button" class="nav-subbtn d-none" id="menu-loans" onclick="openLoans(this)"><span>💳</span> <span>سلفة طويلة الأمد</span></button>
                 <button type="button" id="submenu-acc-treasury" class="nav-subbtn" onclick="openAccountingSubSection('treasury', this)"><span>🏦</span><span>الخزنة</span></button>
                 <button type="button" id="submenu-acc-finance" class="nav-subbtn" onclick="openFinance(this)"><span>📒</span><span>المركز المالي</span></button>
 <button type="button" id="submenu-acc-coa" class="nav-subbtn" onclick="openAccountingSubSection('coa', this)"><span>🌳</span><span>دليل الحسابات</span></button>
@@ -2025,6 +2026,34 @@ html.erp-dark .sidebar img{filter:none}
                     <button class="btn btn-dark" onclick="printHtmlSlip('<div class=&quot;job-print-sheet voucher-register&quot;><div>' + document.getElementById('hr-body').innerHTML + '</div></div>')">طباعة الكشف</button><button class="btn btn-success" onclick="exportExcel('hr-body','المرتبات')">تصدير Excel</button></div>
                 <div class="card-box p-3 mb-3" id="hr-body"></div>
                 <details class="card-box p-3"><summary class="fw-bold">سجل الشهر</summary><div id="hr-log" class="mt-2"></div></details>
+            </div>
+            <div id="sec-loans" class="section-box d-none">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-primary fw-bold" onclick="loanForm()">➕ إضافة سلفة جديدة</button>
+                        <button type="button" class="btn btn-success fw-bold" onclick="loanPayForm()">💵 تسجيل سداد قسط</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-dark" onclick="loansPrintAll()">🖨️ طباعة الكشف</button>
+                        <button type="button" class="btn btn-outline-success" onclick="exportExcel('loans-body','السلف طويلة الأمد')">📥 تصدير Excel</button>
+                    </div>
+                </div>
+                <div id="loans-kpis" class="row g-2 mb-3"></div>
+                <div class="card-box p-2 mb-3 no-print">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5"><input type="text" id="loans-q" class="form-control form-control-sm" placeholder="ابحث باسم الموظف أو كود السلفة (LN-...)..." oninput="loansDraw()"></div>
+                        <div class="col-md-4">
+                            <select id="loans-status" class="form-select form-select-sm" onchange="loansDraw()">
+                                <option value="all">كل السلف</option>
+                                <option value="open">سارية (عليها متبقي)</option>
+                                <option value="closed">مسددة بالكامل</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3"><button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="document.getElementById('loans-q').value='';document.getElementById('loans-status').value='all';loansDraw()">مسح الفلتر</button></div>
+                    </div>
+                </div>
+                <div class="card-box p-3 mb-3" id="loans-body"></div>
+                <details class="card-box p-3"><summary class="fw-bold">سجل كل الحركات المكودة (صرف وسداد)</summary><div class="row g-2 my-2 no-print"><div class="col-md-4"><input type="month" id="loans-log-month" class="form-control form-control-sm" onchange="loansDraw()"></div><div class="col-md-4"><input type="text" id="loans-log-q" class="form-control form-control-sm" placeholder="بحث بكود الحركة أو الموظف..." oninput="loansDraw()"></div><div class="col-md-4"><button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="document.getElementById('loans-log-month').value='';document.getElementById('loans-log-q').value='';loansDraw()">عرض كل الشهور</button></div></div><div id="loans-log" class="mt-2"></div></details>
             </div>
             <div id="sec-analysis" class="section-box d-none">
                 <div id="an-tabs" class="mch-tabs no-print">
@@ -3494,6 +3523,7 @@ html.erp-dark .sidebar img{filter:none}
         home: 'مهامي',
         hr: 'المرتبات',
         attend: 'الحضور والانصراف',
+        loans: 'سلفة طويلة الأمد (القروض الحسنة)',
         finance: 'المركز المالي والقوائم',
         machines: '⚙️ ماكينات الشغل ومتابعة التشغيل'
     };
@@ -12385,8 +12415,11 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     await load();
     if (!$("sec-attend").classList.contains("d-none")) drawAtt();
     if (!$("sec-hr").classList.contains("d-none")) drawHr();
+    if (!$("sec-loans").classList.contains("d-none")) drawLoans();
     const box = $("emp-ledger");
     if (!box.classList.contains("d-none")) { if (of("emp").some(e => e.id === box.dataset.emp)) await empLedger(box.dataset.emp, box.dataset.month); else box.classList.add("d-none"); }
+    const lbox = $("loan-detail");
+    if (lbox && !lbox.classList.contains("d-none")) { if (of("loan").some(l => l.id === lbox.dataset.loan)) drawLoanDetail(lbox.dataset.loan); else lbox.classList.add("d-none"); }
   }
   window.cfgSave = async function () {
     await load();
@@ -12475,11 +12508,269 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
   };
 
   // ===== دليل الاستخدام =====
-  const HELP = { home: "اضغط على الزر الكبير للمهمة التي تريدها.\nالتنبيهات تظهر تحت الأزرار.", hr: "أضف الموظفين مرة واحدة.\nكل يوم: اضغط «الكل حاضر» ثم عدّل الغائب.\nسجل السلف والخصومات وقت حدوثها.\nآخر الشهر اطبع كشف المرتبات.", machines: "أضف الماكينة واكتب سعر ساعتها.\nسجل التشغيل أو العطل من زر «تشغيل / عطل».\nمن تبويب الصيانة حدد كل كم ساعة.",
+  const HELP = { home: "اضغط على الزر الكبير للمهمة التي تريدها.\nالتنبيهات تظهر تحت الأزرار.", hr: "أضف الموظفين مرة واحدة.\nكل يوم: اضغط «الكل حاضر» ثم عدّل الغائب.\nسجل السلف والخصومات وقت حدوثها.\nآخر الشهر اطبع كشف المرتبات.", loans: "أضف السلفة طويلة الأمد (قرض حسن) وحدد اسم الموظف وقيمة السلفة والقسط الشهري.\nكل حركة صرف أو سداد بتتكوّد تلقائياً (LN-... / LP-...).\nاضغط على اسم الموظف أو «كشف» لمتابعة كل الدفعات والمتبقي بعد كل حركة وطباعة الكشف.", machines: "أضف الماكينة واكتب سعر ساعتها.\nسجل التشغيل أو العطل من زر «تشغيل / عطل».\nمن تبويب الصيانة حدد كل كم ساعة.",
     accounting: "سجل حركة العميل أو المورد من كشفه.\nالإذن لا يُحسب إلا بعد تأكيده من الخزنة.", finance: "سجل الأرصدة الافتتاحية أولاً بمساعدة المحاسب.\nراجع التنبيهات الصفراء.", other: "اختر القسم من القائمة الجانبية.\nاستخدم «بحث سريع» للوصول لأي عميل أو قسم." };
   const help = document.createElement("button"); help.type = "button"; help.className = "btn btn-warning fw-bold"; help.textContent = "❓ مساعدة";
   help.onclick = () => { const s = document.querySelector(".section-box:not(.d-none)")?.id.replace("sec-", ""); uiConfirm("طريقة الاستخدام:\n\n" + (HELP[s] || HELP.other)); };
   $("erp-actions").appendChild(help);
+
+  // ===== السلفة طويلة الأمد (قرض حسن) =====
+  const loanCodeNum = c => { const m = String(c || "").match(/(\d+)\s*$/); return m ? Number(m[1]) : 0; };
+  const nextLoanCode = (list, prefix) => `${prefix}-${String(Math.max(0, ...list.map(x => loanCodeNum(x.code))) + 1).padStart(4, "0")}`;
+  const empNameMap = () => Object.fromEntries(of("emp").map(e => [e.id, e.name]));
+  const loanEmpName = (l, names) => (l.emp && names[l.emp]) || l.emp_name || "غير محدد";
+  const loanStats = l => {
+    const pays = of("loan_pay").filter(p => p.loan_id === l.id).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.code || "").localeCompare(b.code || ""));
+    const paid = pays.reduce((s, p) => s + num(p.amount), 0);
+    const amount = num(l.amount), rem = Math.round((amount - paid) * 100) / 100;
+    const pct = amount > 0 ? Math.min(100, Math.max(0, Math.round(paid / amount * 100))) : 0;
+    return { pays, paid, amount, rem, pct, closed: rem <= 0.009 };
+  };
+  function drawLoans() {
+    const names = empNameMap();
+    const allLoans = of("loan").sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.code || "").localeCompare(a.code || ""));
+    const allStats = allLoans.map(l => ({ l, s: loanStats(l), name: loanEmpName(l, names) }));
+    const totAmt = allStats.reduce((t, x) => t + x.s.amount, 0);
+    const totPaid = allStats.reduce((t, x) => t + x.s.paid, 0);
+    const totRem = Math.round((totAmt - totPaid) * 100) / 100;
+    const openCnt = allStats.filter(x => !x.s.closed).length, closedCnt = allStats.length - openCnt;
+    const kpi = (t, v, c) => `<div class="col-6 col-md-3"><div class="card-box p-3 text-center h-100"><div class="small text-muted">${t}</div><div class="fs-5 fw-bold ${c}">${v}</div></div></div>`;
+    $("loans-kpis").innerHTML =
+      kpi("إجمالي السلف المصروفة", f(totAmt) + " ج.م", "text-primary") +
+      kpi("إجمالي المدفوع / المسدد", f(totPaid) + " ج.م", "text-success") +
+      kpi("إجمالي المتبقي", f(totRem) + " ج.م", totRem > 0 ? "text-danger" : "text-success") +
+      kpi("السلف المفتوحة / المسددة", `${openCnt} مفتوحة / ${closedCnt} مسددة`, "text-dark");
+
+    const q = ($("loans-q")?.value || "").trim().toLowerCase();
+    const st = $("loans-status")?.value || "all";
+    const filtered = allStats.filter(x => {
+      if (st === "open" && x.s.closed) return false;
+      if (st === "closed" && !x.s.closed) return false;
+      if (q && !`${x.l.code || ""} ${x.name} ${x.l.note || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const rowsHtml = filtered.map(({ l, s, name }) => {
+      const badge = s.closed ? '<span class="badge bg-success">مسددة</span>' : '<span class="badge bg-warning text-dark">سارية</span>';
+      const bar = `<div class="progress" style="height:8px;min-width:70px" title="${s.pct}%"><div class="progress-bar ${s.closed ? "bg-success" : "bg-primary"}" style="width:${s.pct}%"></div></div><div class="small text-muted">${s.pct}%</div>`;
+      return `<tr class="clickable-row" onclick="loanDetail('${esc(l.id)}')">
+        <td class="fw-bold text-primary text-nowrap">${esc(l.code || "-")}</td>
+        <td class="fw-bold text-start">${esc(name)}</td>
+        <td class="text-nowrap">${esc(l.date || "-")}</td>
+        <td class="fw-bold">${f(s.amount)}</td>
+        <td>${num(l.monthly) ? f(num(l.monthly)) : "-"}</td>
+        <td class="text-success fw-bold">${f(s.paid)}</td>
+        <td class="fw-bold ${s.rem > 0 ? "text-danger" : "text-success"}">${f(s.rem)}</td>
+        <td>${s.pays.length}</td>
+        <td>${bar}</td>
+        <td>${badge}</td>
+        <td class="no-print text-nowrap" onclick="event.stopPropagation()">
+          ${s.closed ? "" : `<button type="button" class="btn btn-sm btn-success py-0 px-2 me-1" title="تسجيل دفعة" onclick="loanPayForm('${esc(l.id)}')">💵 سداد</button>`}
+          <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="كشف السلفة" onclick="loanDetail('${esc(l.id)}')">📂 كشف</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" title="تعديل" onclick="loanForm('${esc(l.id)}')">✏️</button>
+          <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="حذف" onclick="loanRemove('${esc(l.id)}')">🗑️</button>
+        </td>
+      </tr>`;
+    }).join("");
+    const fAmt = filtered.reduce((t, x) => t + x.s.amount, 0), fPaid = filtered.reduce((t, x) => t + x.s.paid, 0), fRem = Math.round((fAmt - fPaid) * 100) / 100;
+    const foot = filtered.length ? `<tr class="table-primary fw-bold"><td colspan="3" class="text-start">الإجمالي (${filtered.length})</td><td>${f(fAmt)}</td><td></td><td class="text-success">${f(fPaid)}</td><td class="${fRem > 0 ? "text-danger" : "text-success"}">${f(fRem)}</td><td colspan="4"></td></tr>` : "";
+    $("loans-body").innerHTML = (error ? `<div class="alert alert-warning">${error}</div>` : "") +
+      `<h5 class="fw-bold mb-2">💳 كشف السلف طويلة الأمد (القروض الحسنة)</h5>` +
+      table(["كود السلفة", "اسم الموظف", "تاريخ الصرف", "قيمة السلفة", "القسط الشهري", "المدفوع", "المتبقي", "الدفعات", "السداد", "الحالة", "إجراءات"], rowsHtml + foot);
+
+    // سجل كل الحركات المكودة (صرف + سداد) مع المتبقي بعد كل حركة
+    const movements = [];
+    allStats.forEach(({ l, s, name }) => {
+      let run = s.amount;
+      movements.push({ id: l.id, kind: "loan", code: l.code || "-", loanCode: l.code || "-", name, date: l.date || "-", month: (l.date || "").slice(0, 7), type: "صرف سلفة", method: "-", debit: s.amount, credit: 0, bal: run, note: l.note || "", loanId: l.id });
+      s.pays.forEach(p => {
+        run = Math.round((run - num(p.amount)) * 100) / 100;
+        movements.push({ id: p.id, kind: "pay", code: p.code || "-", loanCode: l.code || "-", name, date: p.date || "-", month: p.month || (p.date || "").slice(0, 7), type: "سداد قسط", method: p.method || "-", debit: 0, credit: num(p.amount), bal: run, note: p.note || "", loanId: l.id });
+      });
+    });
+    const lm = ($("loans-log-month")?.value || "").trim(), lq = ($("loans-log-q")?.value || "").trim().toLowerCase();
+    const movFiltered = movements.filter(m => {
+      if (lm && m.month !== lm && !(m.date || "").startsWith(lm)) return false;
+      if (lq && !`${m.code} ${m.loanCode} ${m.name} ${m.type} ${m.note}`.toLowerCase().includes(lq)) return false;
+      return true;
+    }).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.code || "").localeCompare(a.code || ""));
+    $("loans-log").innerHTML = table(["كود الحركة", "كود السلفة", "التاريخ", "عن شهر", "الموظف", "نوع الحركة", "الطريقة", "قيمة السلفة", "المدفوع", "المتبقي بعد الحركة", "ملاحظات", ""], movFiltered.map(m =>
+      `<tr><td class="fw-bold text-primary text-nowrap">${esc(m.code)}</td><td class="text-nowrap"><button type="button" class="btn btn-link p-0 fw-bold" onclick="loanDetail('${esc(m.loanId)}')">${esc(m.loanCode)}</button></td><td class="text-nowrap">${esc(m.date)}</td><td class="text-nowrap">${esc(m.month || "-")}</td><td class="fw-bold">${esc(m.name)}</td><td>${m.kind === "loan" ? '<span class="badge bg-primary">صرف سلفة</span>' : '<span class="badge bg-success">سداد قسط</span>'}</td><td>${esc(m.method)}</td><td>${m.debit ? f(m.debit) : "-"}</td><td class="text-success fw-bold">${m.credit ? f(m.credit) : "-"}</td><td class="fw-bold ${m.bal > 0 ? "text-danger" : "text-success"}">${f(m.bal)}</td><td>${esc(m.note || "-")}</td><td class="no-print">${m.kind === "pay" ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="loanPayDelete('${esc(m.id)}')">حذف</button>` : ""}</td></tr>`).join(""));
+  }
+  window.renderLoans = async () => { await load(); drawLoans(); };
+  window.loansDraw = drawLoans;
+
+  window.loanEmpToggle = () => {
+    const isOther = $("lf-emp").value === "__other__";
+    $("lf-emp-custom-wrap").classList.toggle("d-none", !isOther);
+    if (isOther) $("lf-emp-custom").focus();
+  };
+  window.loanForm = async function (id) {
+    await load();
+    if (error) return alert(error);
+    const l = id ? of("loan").find(x => x.id === id) : null;
+    const emps = of("emp");
+    $("lf-emp").innerHTML = emps.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("") + `<option value="__other__">— موظف غير مسجل بالقائمة (كتابة يدوية) —</option>`;
+    $("lf-id").value = l ? l.id : "";
+    $("lf-code").value = l ? (l.code || "") : nextLoanCode(of("loan"), "LN");
+    if (l && l.emp && emps.some(e => e.id === l.emp)) {
+      $("lf-emp").value = l.emp; $("lf-emp-custom").value = "";
+    } else if (l) {
+      $("lf-emp").value = "__other__"; $("lf-emp-custom").value = l.emp_name || "";
+    } else if (emps.length) {
+      $("lf-emp").value = emps[0].id; $("lf-emp-custom").value = "";
+    } else {
+      $("lf-emp").value = "__other__"; $("lf-emp-custom").value = "";
+    }
+    loanEmpToggle();
+    $("lf-amount").value = l ? num(l.amount) : "";
+    $("lf-monthly").value = l && num(l.monthly) ? num(l.monthly) : "";
+    $("lf-date").value = l ? (l.date || today()) : today();
+    $("lf-note").value = l ? (l.note || "") : "";
+    $("lf-title").textContent = l ? `✏️ تعديل سلفة (${l.code || ""})` : "➕ إضافة سلفة طويلة الأمد (قرض حسن)";
+    $("loan-form").classList.remove("d-none");
+  };
+  let loanBusy = false;
+  window.loanStore = async function () {
+    const id = $("lf-id").value, sel = $("lf-emp").value;
+    const emp = sel === "__other__" ? "" : sel;
+    const emp_name = sel === "__other__" ? $("lf-emp-custom").value.trim() : (empNameMap()[sel] || "");
+    const amount = num($("lf-amount").value), monthly = Math.max(0, num($("lf-monthly").value));
+    const date = $("lf-date").value || today(), note = $("lf-note").value.trim();
+    if (!emp_name) return alert("يرجى اختيار الموظف أو كتابة اسمه.");
+    if (amount <= 0) return alert("يرجى كتابة قيمة سلفة أكبر من صفر.");
+    if (loanBusy) return; loanBusy = true;
+    try {
+      await load();
+      const old = id ? of("loan").find(x => x.id === id) : null;
+      const code = old?.code || $("lf-code").value.trim() || nextLoanCode(of("loan"), "LN");
+      if (await save(id || "loan_" + Date.now(), "loan", { code, emp, emp_name, amount, monthly, date, note })) {
+        $("loan-form").classList.add("d-none");
+        await refresh();
+        alert(id ? `تم تحديث السلفة (${code}).` : `تم تسجيل السلفة بكود (${code}).`);
+      }
+    } finally { loanBusy = false; }
+  };
+
+  window.loanPaySync = function () {
+    const l = of("loan").find(x => x.id === $("lp-loan").value);
+    if (!l) { $("lp-hint").textContent = ""; return; }
+    const s = loanStats(l);
+    $("lp-hint").textContent = `قيمة السلفة: ${f(s.amount)} ج.م — المدفوع: ${f(s.paid)} ج.م — المتبقي: ${f(s.rem)} ج.م`;
+    if (!$("lp-amount").dataset.edited) {
+      const suggest = s.rem > 0 ? (num(l.monthly) > 0 ? Math.min(num(l.monthly), s.rem) : s.rem) : 0;
+      $("lp-amount").value = suggest || "";
+    }
+  };
+  window.loanPayForm = async function (loanId) {
+    await load();
+    if (error) return alert(error);
+    const names = empNameMap(), loans = of("loan").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    if (!loans.length) return alert("أضف سلفة أولاً قبل تسجيل أي سداد.");
+    $("lp-loan").innerHTML = loans.map(l => { const s = loanStats(l); return `<option value="${esc(l.id)}">${esc(l.code || "-")} — ${esc(loanEmpName(l, names))} (متبقي: ${f(s.rem)} ج.م)</option>`; }).join("");
+    const target = loanId && loans.some(l => l.id === loanId) ? loanId : (loans.find(l => !loanStats(l).closed)?.id || loans[0].id);
+    $("lp-loan").value = target;
+    $("lp-code").value = nextLoanCode(of("loan_pay"), "LP");
+    $("lp-date").value = today();
+    $("lp-month").value = today().slice(0, 7);
+    $("lp-method").value = "خصم من المرتب";
+    $("lp-note").value = "";
+    delete $("lp-amount").dataset.edited;
+    loanPaySync();
+    $("loan-pay-form").classList.remove("d-none");
+  };
+  let loanPayBusy = false;
+  window.loanPayStore = async function () {
+    const loan_id = $("lp-loan").value, date = $("lp-date").value || today(), month = $("lp-month").value || date.slice(0, 7);
+    const amount = num($("lp-amount").value), method = $("lp-method").value, note = $("lp-note").value.trim();
+    if (!loan_id || amount <= 0) return alert("يرجى اختيار السلفة وكتابة مبلغ أكبر من صفر.");
+    if (loanPayBusy) return; loanPayBusy = true;
+    try {
+      await load();
+      const l = of("loan").find(x => x.id === loan_id);
+      if (!l) return alert("السلفة غير موجودة.");
+      const s = loanStats(l);
+      if (amount > s.rem + 0.009 && !(await uiConfirm(`المبلغ (${f(amount)} ج.م) أكبر من المتبقي على السلفة (${f(s.rem)} ج.م). هل تريد المتابعة؟`))) return;
+      const code = nextLoanCode(of("loan_pay"), "LP");
+      const emp_name = loanEmpName(l, empNameMap());
+      if (await save("lpay_" + Date.now(), "loan_pay", { code, loan_id, emp: l.emp || "", emp_name, date, month, amount, method, note })) {
+        $("loan-pay-form").classList.add("d-none");
+        await refresh();
+        alert(`تم تسجيل الدفعة بكود (${code}) بنجاح.`);
+      }
+    } finally { loanPayBusy = false; }
+  };
+  window.loanPayDelete = async id => { if (await uiConfirm("حذف حركة السداد هذه؟ سيتم إعادة حساب المتبقي تلقائياً.")) await remove([id]); };
+  window.loanRemove = async function (id) {
+    await load();
+    const l = of("loan").find(x => x.id === id);
+    if (!l) return;
+    const pays = of("loan_pay").filter(p => p.loan_id === id);
+    if (!(await uiConfirm(`حذف السلفة ${l.code || ""} الخاصة بـ «${loanEmpName(l, empNameMap())}» وكل دفعاتها (${pays.length})؟\nلا يمكن التراجع.`))) return;
+    await remove([...pays.map(p => p.id), id]);
+  };
+
+  function buildLoanDetailHtml(id, forPrint = false) {
+    const l = of("loan").find(x => x.id === id);
+    if (!l) return "";
+    const name = loanEmpName(l, empNameMap()), s = loanStats(l);
+    let run = s.amount;
+    const rows = [`<tr>
+      <td class="fw-bold text-primary text-nowrap">${esc(l.code || "-")}</td>
+      <td class="text-nowrap">${esc(l.date || "-")}</td>
+      <td>-</td>
+      <td class="text-start fw-bold">صرف سلفة طويلة الأمد (قرض حسن)</td>
+      <td>-</td>
+      <td class="fw-bold">${f(s.amount)}</td>
+      <td>-</td>
+      <td class="fw-bold">${f(run)}</td>
+      <td class="text-start">${esc(l.note || "-")}</td>
+      ${forPrint ? "" : '<td class="no-print">-</td>'}
+    </tr>`].concat(s.pays.map(p => {
+      run = Math.round((run - num(p.amount)) * 100) / 100;
+      return `<tr>
+        <td class="fw-bold text-primary text-nowrap">${esc(p.code || "-")}</td>
+        <td class="text-nowrap">${esc(p.date || "-")}</td>
+        <td class="text-nowrap">${esc(p.month || (p.date || "").slice(0, 7) || "-")}</td>
+        <td class="text-start">سداد قسط شهري</td>
+        <td>${esc(p.method || "-")}</td>
+        <td>-</td>
+        <td class="text-success fw-bold">${f(num(p.amount))}</td>
+        <td class="fw-bold ${run > 0 ? "text-danger" : "text-success"}">${f(run)}</td>
+        <td class="text-start">${esc(p.note || "-")}</td>
+        ${forPrint ? "" : `<td class="no-print"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="loanPayDelete('${esc(p.id)}')">حذف</button></td>`}
+      </tr>`;
+    }));
+    rows.push(`<tr class="table-secondary fw-bold"><td colspan="5" class="text-start">الإجمالي</td><td>${f(s.amount)}</td><td class="text-success">${f(s.paid)}</td><td class="${s.rem > 0 ? "text-danger" : "text-success"}">${f(s.rem)}</td><td></td>${forPrint ? "" : '<td class="no-print"></td>'}</tr>`);
+    const head = ["كود الحركة", "التاريخ", "عن شهر", "البيان", "طريقة السداد", "قيمة السلفة", "المدفوع", "المتبقي بعد الحركة", "ملاحظات"].concat(forPrint ? [] : [""]);
+    const box = (t, v, c) => `<div class="col-4"><div class="border rounded-3 p-2 text-center h-100"><div class="small text-muted">${t}</div><div class="fw-bold fs-5 ${c}">${v}</div></div></div>`;
+    return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+        <div><h5 class="fw-bold mb-1">كشف سلفة طويلة الأمد (قرض حسن) — ${esc(name)}</h5><div class="small text-muted">كود السلفة: <strong class="text-primary">${esc(l.code || "-")}</strong> | تاريخ الصرف: <strong>${esc(l.date || "-")}</strong> | القسط الشهري المتفق عليه: <strong>${num(l.monthly) ? f(num(l.monthly)) + " ج.م" : "غير محدد"}</strong> | الحالة: <strong>${s.closed ? "مسددة بالكامل ✅" : "سارية"}</strong></div>${l.note ? `<div class="small mt-1">ملاحظات: ${esc(l.note)}</div>` : ""}</div>
+      </div>
+      <div class="row g-2 mb-3">${box("قيمة السلفة", f(s.amount) + " ج.م", "text-primary")}${box("إجمالي المدفوع", f(s.paid) + " ج.م", "text-success")}${box("المتبقي", f(s.rem) + " ج.م", s.rem > 0 ? "text-danger" : "text-success")}</div>
+      <div class="progress mb-3" style="height:10px"><div class="progress-bar ${s.closed ? "bg-success" : "bg-primary"}" style="width:${s.pct}%"></div></div>
+      ${table(head, rows.join(""))}`;
+  }
+  function drawLoanDetail(id) {
+    $("loan-detail-body").innerHTML = buildLoanDetailHtml(id, false);
+    const l = of("loan").find(x => x.id === id);
+    const closed = l ? loanStats(l).closed : true;
+    $("ld-pay-btn").classList.toggle("d-none", closed);
+    $("ld-pay-btn").onclick = () => loanPayForm(id);
+    $("ld-edit-btn").onclick = () => loanForm(id);
+    $("ld-print-btn").onclick = () => {
+      const sheet = `<div class="job-print-sheet voucher-register"><div><div class="text-center border-bottom border-dark pb-2 mb-3"><h4 class="fw-extrabold mb-1">الاتحاد الهندسي للصناعات المتطورة</h4><div class="small">تاريخ الطباعة: ${today()}</div></div>${buildLoanDetailHtml(id, true)}<div class="row g-2 pt-4 mt-3 border-top small text-center"><div class="col-4">الموظف: ..................</div><div class="col-4">المحاسب: ..................</div><div class="col-4">الاعتماد: ..................</div></div></div></div>`;
+      $("loan-detail").classList.add("d-none");
+      printHtmlSlip(sheet);
+    };
+  }
+  window.loanDetail = async function (id) {
+    await load();
+    if (!of("loan").some(x => x.id === id)) return;
+    $("loan-detail").dataset.loan = id;
+    drawLoanDetail(id);
+    $("loan-detail").classList.remove("d-none");
+  };
+  window.loansPrintAll = () => printHtmlSlip(`<div class="job-print-sheet voucher-register"><div><div class="text-center border-bottom border-dark pb-2 mb-3"><h4 class="fw-extrabold mb-1">الاتحاد الهندسي للصناعات المتطورة</h4><div class="small">تاريخ الطباعة: ${today()}</div></div>${$("loans-body").innerHTML}</div></div>`);
 
   window.openHr = function (btn) {
     switchTab('hr', btn);
@@ -12488,10 +12779,18 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     document.querySelectorAll(".sidebar .nav-subbtn").forEach(b => b.classList.toggle("active", b === btn));
     renderHr();
   };
+  window.openLoans = function (btn) {
+    switchTab('loans', btn);
+    $("menu-accounting").classList.add("active");
+    $("acc-sidebar-submenu").classList.remove("d-none");
+    document.querySelectorAll(".sidebar .nav-subbtn").forEach(b => b.classList.toggle("active", b === btn));
+    renderLoans();
+  };
   let role = "";
   setInterval(() => {
     $("menu-hr").classList.toggle("d-none", !["main_admin", "accounting"].includes(currentRole));
     $("menu-attend").classList.toggle("d-none", !["main_admin", "accounting"].includes(currentRole));
+    $("menu-loans").classList.toggle("d-none", !["main_admin", "accounting"].includes(currentRole));
     if (currentRole === role) return;
     role = currentRole;
       }, 500);
@@ -12525,6 +12824,60 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
   </div>
 </div>
 <style>#mv-form.d-none{display:none!important}</style>
+<div id="loan-detail" class="d-none no-print" style="position:fixed;inset:0;z-index:2050;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;padding:14px" onclick="if(event.target===this)this.classList.add('d-none')">
+  <div style="background:#fff;color:#101828;border-radius:14px;width:min(920px,100%);max-height:90vh;overflow:auto;padding:18px">
+    <div id="loan-detail-body"></div>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+      <button type="button" class="btn btn-success fw-bold" id="ld-pay-btn">💵 تسجيل دفعة جديدة</button>
+      <button type="button" class="btn btn-warning" id="ld-edit-btn">✏️ تعديل السلفة</button>
+      <button type="button" class="btn btn-dark" id="ld-print-btn">🖨️ طباعة كشف السلفة</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('loan-detail').classList.add('d-none')">إغلاق</button>
+    </div>
+  </div>
+</div>
+<style>#loan-detail.d-none{display:none!important}</style>
+<div id="loan-form" class="d-none no-print" style="position:fixed;inset:0;z-index:2150;background:rgba(16,24,40,.6);display:flex;align-items:center;justify-content:center;padding:14px">
+  <div style="background:#fff;color:#101828;border-radius:14px;width:min(460px,100%);max-height:92vh;overflow:auto;padding:20px">
+    <h5 class="fw-bold mb-3" id="lf-title"></h5>
+    <input type="hidden" id="lf-id">
+    <label class="small fw-bold">كود السلفة (تلقائي)</label><input id="lf-code" class="form-control mb-2 bg-light fw-bold text-primary" readonly tabindex="-1">
+    <label class="small fw-bold">اسم الموظف *</label><select id="lf-emp" class="form-select mb-2" onchange="loanEmpToggle()"></select>
+    <div id="lf-emp-custom-wrap" class="d-none"><label class="small fw-bold">اكتب اسم الموظف *</label><input id="lf-emp-custom" class="form-control mb-2" placeholder="اسم الموظف"></div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="small fw-bold">قيمة السلفة (ج.م) *</label><input id="lf-amount" type="number" min="0" step="any" class="form-control" placeholder="مثال: 10000"></div>
+      <div class="col-6"><label class="small fw-bold">القسط الشهري (اختياري)</label><input id="lf-monthly" type="number" min="0" step="any" class="form-control" placeholder="مثال: 1000"></div>
+    </div>
+    <label class="small fw-bold">تاريخ صرف السلفة *</label><input id="lf-date" type="date" class="form-control mb-2">
+    <label class="small fw-bold">البيان / ملاحظات</label><textarea id="lf-note" class="form-control mb-3" rows="2" placeholder="مثال: قرض حسن يُسدد على 10 أقساط شهرية"></textarea>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('loan-form').classList.add('d-none')">إلغاء</button>
+      <button type="button" class="btn btn-primary fw-bold" onclick="loanStore()">حفظ السلفة</button>
+    </div>
+  </div>
+</div>
+<style>#loan-form.d-none{display:none!important}</style>
+<div id="loan-pay-form" class="d-none no-print" style="position:fixed;inset:0;z-index:2160;background:rgba(16,24,40,.6);display:flex;align-items:center;justify-content:center;padding:14px">
+  <div style="background:#fff;color:#101828;border-radius:14px;width:min(460px,100%);max-height:92vh;overflow:auto;padding:20px">
+    <h5 class="fw-bold mb-3">💵 تسجيل سداد قسط سلفة</h5>
+    <label class="small fw-bold">كود حركة السداد (تلقائي)</label><input id="lp-code" class="form-control mb-2 bg-light fw-bold text-primary" readonly tabindex="-1">
+    <label class="small fw-bold">اختر السلفة *</label><select id="lp-loan" class="form-select mb-1" onchange="delete document.getElementById('lp-amount').dataset.edited;loanPaySync()"></select>
+    <div id="lp-hint" class="small text-muted mb-2"></div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="small fw-bold">عن شهر *</label><input id="lp-month" type="month" class="form-control"></div>
+      <div class="col-6"><label class="small fw-bold">تاريخ الدفع *</label><input id="lp-date" type="date" class="form-control"></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="small fw-bold">المبلغ المدفوع (ج.م) *</label><input id="lp-amount" type="number" min="0" step="any" class="form-control" oninput="this.dataset.edited='1'"></div>
+      <div class="col-6"><label class="small fw-bold">طريقة السداد</label><select id="lp-method" class="form-select"><option>خصم من المرتب</option><option>نقدي</option><option>تحويل بنكي</option><option>إنستا باي</option><option>فودافون كاش</option></select></div>
+    </div>
+    <label class="small fw-bold">ملاحظات</label><input id="lp-note" class="form-control mb-3" placeholder="ملاحظة اختيارية">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('loan-pay-form').classList.add('d-none')">إلغاء</button>
+      <button type="button" class="btn btn-success fw-bold" onclick="loanPayStore()">حفظ الدفعة</button>
+    </div>
+  </div>
+</div>
+<style>#loan-pay-form.d-none{display:none!important}</style>
 <style>
 /* المستخدمون أصبحوا في Supabase */
 [onclick*="toolsTab('users')"]{display:none!important}
@@ -12666,9 +13019,9 @@ button.ad-row:hover{background:#eff4ff}
     h.onclick = () => { shut = !shut; try { localStorage.setItem("erp_fold_" + key, shut ? "1" : ""); } catch (e) { console.warn(e); } apply(); };
     before.parentNode.insertBefore(h, before); apply(); return [h, ids];
   };
-  const order = ["submenu-acc-dash", "submenu-acc-treasury", "submenu-acc-customers", "submenu-acc-suppliers", "submenu-acc-purchasing", "submenu-acc-finance", "submenu-acc-coa", "menu-hr", "menu-attend"];
+  const order = ["submenu-acc-dash", "submenu-acc-treasury", "submenu-acc-customers", "submenu-acc-suppliers", "submenu-acc-purchasing", "submenu-acc-finance", "submenu-acc-coa", "menu-hr", "menu-attend", "menu-loans"];
   sub.appendChild(btn); order.forEach(id => { if ($(id)) sub.appendChild($(id)); });
-  const marks = [fold("👥 قسم HR", ["menu-hr", "menu-attend"], "hr", $("menu-hr"))];
+  const marks = [fold("👥 قسم HR", ["menu-hr", "menu-attend", "menu-loans"], "hr", $("menu-hr"))];
   // مجموعات القائمة الرئيسية
   const box = $("menu-dashboard").parentNode, end = document.createComment("nav");
   box.insertBefore(end, $("menu-dashboard"));
