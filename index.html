@@ -12526,5 +12526,130 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
   setInterval(() => $("tools-btn")?.classList.toggle("d-none", currentRole === "accounting"), 300);
 })();
 </script>
+<style>
+@media screen{
+.nav-folded{display:none!important}
+.nav-fold-h{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;color:#93a4c3;font-size:13px;font-weight:800;padding:12px 10px 6px;cursor:pointer}
+.nav-fold-h::after{content:"▾";transition:transform .2s}.nav-fold-h.shut::after{transform:rotate(90deg)}
+.nav-fold-h:hover{color:#fff}
+body.nav-mini .nav-fold-h{display:none}
+.ad-k{border:0;border-radius:16px;color:#fff;padding:16px;width:100%;height:100%;text-align:start;background:linear-gradient(135deg,hsl(var(--h) 68% 45%),hsl(calc(var(--h) + 40) 65% 36%));box-shadow:0 8px 18px rgba(16,24,40,.18);transition:transform .2s}
+button.ad-k:hover{transform:translateY(-4px)}
+.ad-k small{display:block;opacity:.9}.ad-k b{font-size:23px}
+.ad-row{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid #eef0f3;background:none;padding:9px 6px;text-align:start}
+button.ad-row:hover{background:#eff4ff}
+}
+</style>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), num = v => Number(v) || 0, esc = v => payEsc(String(v ?? ""));
+  const money = v => Math.round(v).toLocaleString() + " ج.م";
+  // ===== القسم =====
+  const sec = document.createElement("div"); sec.id = "sec-accdash"; sec.className = "section-box d-none";
+  sec.innerHTML = `<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3"><h4 class="fw-bold mb-0">تحليل الحسابات</h4>
+    <div class="d-flex gap-2 no-print"><select id="ad-range" class="form-select"><option value="3">آخر 3 شهور</option><option value="6" selected>آخر 6 شهور</option><option value="12">آخر سنة</option></select><button type="button" class="btn btn-primary text-nowrap" id="ad-refresh">تحديث</button></div></div>
+    <div id="ad-kpis" class="row g-2 mb-3"></div><div id="ad-notes" class="mb-3"></div>
+    <div class="row g-3 mb-3"><div class="col-lg-8"><div class="card-box p-3"><h6 class="fw-bold">الداخل والمنصرف والمبيعات</h6><div style="height:280px"><canvas id="ad-c1"></canvas></div></div></div>
+      <div class="col-lg-4"><div class="card-box p-3"><h6 class="fw-bold">الرصيد حسب طريقة الدفع</h6><div style="height:280px"><canvas id="ad-c2"></canvas></div></div></div></div>
+    <div class="row g-3 mb-3"><div class="col-lg-4"><div class="card-box p-3 h-100"><h6 class="fw-bold">أكبر العملاء مديونية</h6><div id="ad-clients"></div></div></div>
+      <div class="col-lg-4"><div class="card-box p-3 h-100"><h6 class="fw-bold">أكبر المستحقات للموردين</h6><div id="ad-sups"></div></div></div>
+      <div class="col-lg-4"><div class="card-box p-3 h-100"><h6 class="fw-bold">أذونات منتظرة</h6><div id="ad-pend"></div></div></div></div>
+    <div class="card-box p-3 no-print"><h6 class="fw-bold">🤖 المساعد المالي الذكي</h6><div class="d-flex flex-wrap gap-2 mb-2" id="ad-quick"></div>
+      <div class="d-flex gap-2"><input id="ad-q" class="form-control" maxlength="1000" placeholder="اسأل عن الحسابات..."><button type="button" class="btn btn-primary text-nowrap" id="ad-ask">اسأل</button></div>
+      <div id="ad-ans" class="mt-3" style="white-space:pre-wrap"></div></div>`;
+  $("sec-analysis").before(sec);
+
+  let charts = [], summary = "";
+  function draw() {
+    const rows = getTreasuryRows().map(r => { const d = safeJson(r.notes), pi = isPendingTreasuryReceipt(r, d), po = isPendingTreasuryPayment(r, d);
+      return { d, wait: pi || po, isIn: pi || (!po && num(r.amount) > 0), v: pi ? num(d.planned_receipt_amount) : po ? num(d.planned_amount) : num(r.amount) || num(r.paid_amount), date: String(d.tx_date || r.created_at || "").slice(0, 10), party: d.party || r.party_name || "-" }; });
+    const done = rows.filter(r => !r.wait), now = new Date(), count = num($("ad-range").value);
+    const months = [...Array(count)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - count + 1 + i, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); });
+    const sum = list => list.reduce((s, x) => s + x.v, 0), inM = (m, isIn) => sum(done.filter(r => r.isIn === isIn && r.date.startsWith(m)));
+    const sales = m => cacheAccs.filter(a => a.invoice_type === "عميل" && String(safeJson(a.notes).tx_date || a.created_at || "").startsWith(m)).reduce((s, a) => s + num(a.amount), 0);
+    const clients = partyBalances("عميل").map(c => ({ n: c.n, v: c.t - c.p })), sups = partyBalances("مورد").map(c => ({ n: c.n, v: c.t - c.p }));
+    const owed = clients.filter(c => c.v > 0).sort((a, b) => b.v - a.v), due = sups.filter(c => c.v > 0).sort((a, b) => b.v - a.v);
+    const R = owed.reduce((s, c) => s + c.v, 0), P = due.reduce((s, c) => s + c.v, 0), cash = getConfirmedTreasuryBalance(), m = months[months.length - 1], pend = rows.filter(r => r.wait);
+    const card = (t, v, h, tab) => `<div class="col-6 col-md-4 col-xl-2"><${tab ? `button type="button" data-tab="${tab}"` : "div"} class="ad-k" style="--h:${h}"><small>${t}</small><b>${v}</b></${tab ? "button" : "div"}></div>`;
+    $("ad-kpis").innerHTML = card("رصيد الخزنة", money(cash), 150, "treasury") + card("مستحق على العملاء", money(R), 215, "customers") + card("مستحق للموردين", money(P), 340, "suppliers") + card("داخل هذا الشهر", money(inM(m, true)), 175) + card("منصرف هذا الشهر", money(inM(m, false)), 20) + card("صافي السيولة المتوقع", money(cash + R - P), 265);
+    $("ad-kpis").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => openAccountingSubSection(b.dataset.tab, $("submenu-acc-" + b.dataset.tab)));
+    const notes = [];
+    if (P > cash) notes.push(["danger", `المستحق للموردين أكبر من رصيد الخزنة بـ ${money(P - cash)}. رتب أولويات السداد.`]);
+    if (owed[0] && owed[0].v > R * .4) notes.push(["warning", `«${owed[0].n}» وحده عليه ${Math.round(owed[0].v / R * 100)}% من مديونية العملاء.`]);
+    if (inM(m, false) > inM(m, true)) notes.push(["warning", `المنصرف هذا الشهر أكبر من الداخل بـ ${money(inM(m, false) - inM(m, true))}.`]);
+    if (pend.length) notes.push(["info", `${pend.length} إذن منتظر التأكيد بإجمالي ${money(sum(pend))}.`]);
+    $("ad-notes").innerHTML = notes.map(n => `<div class="alert alert-${n[0]} py-2 mb-2">${esc(n[1])}</div>`).join("") || '<div class="alert alert-success py-2">لا توجد ملاحظات حالياً.</div>';
+    const list = (id, data, kind) => { const box = $(id); box.textContent = data.length ? "" : "لا يوجد"; data.slice(0, 6).forEach(c => { const b = document.createElement("button"); b.type = "button"; b.className = "ad-row"; b.innerHTML = `<span>${esc(c.n)}</span><b>${money(c.v)}</b>`; b.onclick = () => openPartyDetails(kind, encodeURIComponent(c.n)); box.appendChild(b); }); };
+    list("ad-clients", owed, "عميل"); list("ad-sups", due, "مورد");
+    $("ad-pend").innerHTML = pend.slice(0, 6).map(r => `<div class="ad-row"><span>${r.isIn ? "⬇️" : "⬆️"} ${esc(r.party)}</span><b>${money(r.v)}</b></div>`).join("") || "لا يوجد";
+    const ways = ["نقدي", "شيك", "تحويل بنكي", "فودافون كاش", "إنستا باي"], bal = ways.map(w => done.filter(r => r.d.direction === w).reduce((s, r) => s + (r.isIn ? r.v : -r.v), 0));
+    charts.forEach(c => c.destroy()); charts = [];
+    if (window.Chart) {
+      const ds = (label, color, fn) => ({ label, backgroundColor: color, data: months.map(fn) });
+      charts.push(new Chart($("ad-c1"), { type: "bar", data: { labels: months, datasets: [ds("داخل", "#16a34a", x => inM(x, true)), ds("منصرف", "#dc2626", x => inM(x, false)), ds("المبيعات", "#2563eb", sales)] }, options: { maintainAspectRatio: false } }));
+      charts.push(new Chart($("ad-c2"), { type: "doughnut", data: { labels: ways, datasets: [{ data: bal.map(v => Math.max(0, v)), backgroundColor: ["#16a34a", "#f59e0b", "#2563eb", "#dc2626", "#7c3aed"] }] }, options: { maintainAspectRatio: false, onClick: (e, el) => { if (el[0]) showCoaLedger(null, ways[el[0].index]); } } }));
+    }
+    summary = `رصيد الخزنة ${money(cash)}. مستحق على العملاء ${money(R)}. مستحق للموردين ${money(P)}.\n` + months.map(x => `${x}: داخل ${money(inM(x, true))}، منصرف ${money(inM(x, false))}، مبيعات ${money(sales(x))}`).join("\n") +
+      `\nأكبر العملاء: ${owed.slice(0, 5).map(c => c.n + " " + money(c.v)).join("، ")}\nأكبر الموردين: ${due.slice(0, 5).map(c => c.n + " " + money(c.v)).join("، ")}\nأذونات منتظرة: ${pend.length} بإجمالي ${money(sum(pend))}`;
+    sec.dataset.names = JSON.stringify([...new Set([...clients, ...sups].map(c => c.n).filter(n => n.length > 1))].sort((a, b) => b.length - a.length));
+  }
+
+  let busy = false;
+  async function ask(question) {
+    question = question.trim(); if (!question || busy) return;
+    let pass = ""; try { pass = localStorage.getItem("erp_ai_pass") || ""; } catch (e) { console.warn(e); }
+    if (!pass) pass = await uiPrompt("كلمة سر المساعد الذكي:", "");
+    if (!pass) return;
+    const names = JSON.parse(sec.dataset.names || "[]"), hide = t => names.reduce((a, n, i) => a.split(n).join(`[ع${i + 1}]`), t), show = t => names.reduce((a, n, i) => a.split(`[ع${i + 1}]`).join(n), t);
+    busy = true; $("ad-ans").textContent = "بيحلل...";
+    try {
+      const { data, error } = await db.functions.invoke("factory-ai", { body: { question: hide(question), summary: hide(summary), passcode: pass } });
+      if (error) throw error;
+      if (data.error) { $("ad-ans").textContent = data.error; if (data.error.includes("كلمة سر")) localStorage.removeItem("erp_ai_pass"); }
+      else { try { localStorage.setItem("erp_ai_pass", pass); } catch (e) { console.warn(e); } $("ad-ans").textContent = show(data.answer); }
+    } catch (e) { console.warn(e); $("ad-ans").textContent = "تعذر الوصول للمساعد. تأكد من الاتصال ومن دالة factory-ai."; }
+    finally { busy = false; }
+  }
+  $("ad-ask").onclick = () => ask($("ad-q").value);
+  $("ad-q").onkeydown = e => { if (e.key === "Enter") ask($("ad-q").value); };
+  ["حلل الوضع المالي الحالي", "أحصّل من مين الأول؟", "إزاي أحسن السيولة؟"].forEach(q => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-outline-primary btn-sm"; b.textContent = q; b.onclick = () => { $("ad-q").value = q; ask(q); }; $("ad-quick").appendChild(b); });
+  $("ad-refresh").onclick = async () => { await refreshAll(); draw(); };
+  $("ad-range").onchange = draw;
+
+  // ===== القائمة =====
+  const sub = $("acc-sidebar-submenu");
+  const btn = document.createElement("button"); btn.type = "button"; btn.id = "submenu-acc-dash"; btn.className = "nav-subbtn"; btn.innerHTML = "<span>📊</span><span>تحليل الحسابات</span>";
+  btn.onclick = () => { switchTab("accdash", btn); $("menu-accounting").classList.add("active"); sub.classList.remove("d-none"); document.querySelectorAll(".sidebar .nav-subbtn").forEach(x => x.classList.toggle("active", x === btn)); $("topbar-section-title").textContent = "تحليل الحسابات"; draw(); };
+  const fold = (title, ids, key, before) => {
+    const h = document.createElement("button"); h.type = "button"; h.className = "nav-fold-h"; h.textContent = title;
+    let shut = false; try { shut = localStorage.getItem("erp_fold_" + key) === "1"; } catch (e) { console.warn(e); }
+    const apply = () => { h.classList.toggle("shut", shut); h.setAttribute("aria-expanded", !shut); ids.forEach(id => $(id)?.classList.toggle("nav-folded", shut)); };
+    h.onclick = () => { shut = !shut; try { localStorage.setItem("erp_fold_" + key, shut ? "1" : ""); } catch (e) { console.warn(e); } apply(); };
+    before.parentNode.insertBefore(h, before); apply(); return [h, ids];
+  };
+  const order = ["submenu-acc-dash", "submenu-acc-treasury", "submenu-acc-customers", "submenu-acc-suppliers", "submenu-acc-purchasing", "submenu-acc-finance", "submenu-acc-coa", "menu-hr", "menu-attend"];
+  sub.appendChild(btn); order.forEach(id => { if ($(id)) sub.appendChild($(id)); });
+  const marks = [fold("👥 قسم HR", ["menu-hr", "menu-attend"], "hr", $("menu-hr"))];
+  // مجموعات القائمة الرئيسية
+  const box = $("menu-dashboard").parentNode, end = document.createComment("nav");
+  box.insertBefore(end, $("menu-dashboard"));
+  [["الإدارة", "adm", ["menu-dashboard", "menu-analysis"]], ["التشغيل والإنتاج", "ops", ["menu-jobs", "menu-engineering", "menu-planning", "menu-shopfloor", "menu-machines"]],
+   ["المخازن", "inv", ["menu-inventory", "menu-purchasing"]], ["الحسابات", "acc", ["menu-accounting", "acc-sidebar-submenu"]]].forEach(([title, key, ids]) => {
+    ids.forEach(id => { if ($(id)) box.insertBefore($(id), end); });
+    const first = ids.map($).find(Boolean); if (first) marks.push(fold(title, ids, key, first));
+  });
+  // الضغط على «إدارة الحسابات» مرة تانية يخفي البنود
+  $("menu-accounting").addEventListener("click", e => {
+    const open = !sub.classList.contains("d-none") && !sub.classList.contains("nav-folded");
+    if (open) { e.stopImmediatePropagation(); e.preventDefault(); sub.classList.add("nav-folded"); }
+    else sub.classList.remove("nav-folded", "d-none");
+  }, true);
+  const visible = id => $(id) && !$(id).classList.contains("d-none");
+  setInterval(() => {
+    btn.classList.toggle("d-none", !["main_admin", "accounting"].includes(currentRole));
+    marks.forEach(([h, ids]) => h.classList.toggle("d-none", !ids.filter(id => id !== "acc-sidebar-submenu").some(visible)));
+  }, 500);
+})();
+</script>
 </body>
 </html>
