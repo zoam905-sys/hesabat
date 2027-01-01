@@ -1972,7 +1972,7 @@ html.erp-dark .sidebar img{filter:none}
                                 <th>الرصيد بعد الحركة</th>
                                 <th>أمر الشغل / المورد</th>
                                 <th>المستلم / المسؤول</th>
-                                <th>ملاحظات</th>
+                                <th>ملاحظات</th><th class="no-print">حذف</th>
                             </tr>
                         </thead>
                         <tbody id="inv-ledger-body"></tbody>
@@ -4440,6 +4440,16 @@ function switchTab(name, btn) {
     }
 
     // محرك القيود المزدوجة الموحّد (مصدر الحقيقة الواحد للمركز المالي والشجرة والخزنة وميزان المراجعة)
+    // أمر الشغل اللي اتعمله فاتورة: البيع يتحسب من الفاتورة بس
+    function isJobInvoiced(j) {
+        const code = String(j.order_code || '').trim();
+        if (!code) return false;
+        const re = new RegExp('أمر شغل رقم ' + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w\\-\\/])');
+        return cacheAccs.some(a => a.invoice_type === 'عميل' && String(a.party_name || '').trim() === String(j.client_name || '').trim()
+            && re.test(String(safeJson(a.notes).extra_note || '')));
+    }
+    const jobSalePrice = j => isJobInvoiced(j) ? 0 : Number(j.price || 0);
+
     function buildFinanceEntries() {
         const num = v => Number(v) || 0;
         const day = v => String(v || '').slice(0, 10);
@@ -4497,7 +4507,7 @@ function switchTab(name, btn) {
 
         // 3) أوامر الشغل
         cacheJobs.forEach(j => {
-            add(j.created_at, 'أمر شغل ' + (j.order_code || '') + ' — ' + (j.client_name || ''), dr('1201', num(j.price), '4101'), null, { source: 'job', rowId: j.id, party: j.client_name || '' });
+            add(j.created_at, 'أمر شغل ' + (j.order_code || '') + ' — ' + (j.client_name || ''), dr('1201', jobSalePrice(j), '4101'), null, { source: 'job', rowId: j.id, party: j.client_name || '' });
         });
 
         // 4) المشتريات وحسابات الموردين (استبعاد حركات المخزن وطلبات السداد، وفصل أرصدة أول المدة عن المخزون!)
@@ -4511,6 +4521,12 @@ function switchTab(name, btn) {
             } else {
                 add(date, 'مشتريات — ' + (p.supplier_name || ''), dr('1301', cost, '2101'), null, { source: 'purchase', rowId: p.id, party: p.supplier_name || '' });
             }
+        });
+
+        // تكلفة الخامات المنصرفة من المخزن (المرتجع يعكسها)
+        cachePOs.filter(p => p.po_code === 'STK-MOVE' && ['منصرف', 'مرتجع'].includes(p.status)).forEach(p => {
+            const v = (p.status === 'مرتجع' ? -1 : 1) * num(p.total_cost);
+            add(safeJson(p.notes).move_date || p.created_at, 'خامات ' + p.status + ' — ' + (p.item_name || ''), dr('5101', v, '1301'), null, { source: 'stock', rowId: p.id });
         });
 
         // 5) القيود اليدوية والأرصدة الافتتاحية من جدول journal_entries
@@ -5975,7 +5991,7 @@ async function saveNewParty(kind, name) {
         const targetName = (partyName || '').trim().toLowerCase();
         const targetCode = String(partyCode || '').trim().toLowerCase();
 
-        return cacheJobs.filter(j => {
+        const found = cacheJobs.filter(j => {
             const d = safeJson(j.notes);
             if (kind === 'عميل') {
                 const jClient = (j.client_name || '').trim().toLowerCase();
@@ -5986,6 +6002,7 @@ async function saveNewParty(kind, name) {
                 return targetName && blob.includes(targetName);
             }
         });
+        return found.map(j => isJobInvoiced(j) ? { ...j, price: 0 } : j);
     }
 
     function groupParties(kind) {
@@ -8651,6 +8668,45 @@ function toggleTrRefField() {
             .sort((a, b) => Number(a.id) - Number(b.id));
     }
 
+    async function deleteStockMove(id) {
+        const moves = getStockMovementsFromCache();
+        const m = moves.find(x => Number(x.id) === Number(id));
+        if (!m) return;
+        if (m.moveType === 'تسوية جرد') { alert('لم يتم الحذف: تسوية الجرد ما ينفعش تتحذف. اعمل تسوية جديدة بالرصيد الصح.'); return; }
+        const same = x => m.itemId ? x.itemId === m.itemId : x.itemName === m.itemName;
+        const item = cacheInv.find(i => m.itemId ? Number(i.id) === m.itemId : i.item_name === m.itemName);
+        const delta = m.moveType === 'منصرف' ? -m.qty : m.qty;
+        // الحركات اللي بعدها لحد أول تسوية جرد
+        const later = [];
+        let adjusted = false;
+        for (const x of moves.filter(x => same(x) && Number(x.id) > Number(m.id))) {
+            if (x.moveType === 'تسوية جرد') { adjusted = true; break; }
+            later.push(x);
+        }
+        const newQty = item && !adjusted ? computeItemStats(item).currentQty - delta : null;
+        if (newQty !== null && newQty < 0) { alert('لم يتم الحذف: رصيد الصنف هيبقى بالسالب. احذف المنصرف الأول.'); return; }
+        if (!(await uiConfirm(`حذف حركة ${m.moveType} (${m.qty} ${m.unit}) للصنف ${m.itemName}؟`))) return;
+
+        const { error } = await db.from('purchase_orders').delete().eq('id', m.id);
+        if (error) { alert('تعذر الحذف: ' + error.message); return; }
+
+        let failed = null;
+        for (const x of later) {
+            const row = cachePOs.find(p => Number(p.id) === Number(x.id));
+            const n = safeJson(row.notes);
+            if (!Number.isFinite(Number(n.balance_after))) continue;
+            n.balance_after = Number(n.balance_after) - delta;
+            const res = await safeUpdate('purchase_orders', x.id, { notes: JSON.stringify(n) });
+            if (res.error) failed = res.error;
+        }
+        if (newQty !== null) {
+            const res = await safeUpdate('inventory', item.id, { quantity: newQty });
+            if (res.error) failed = res.error;
+        }
+        alert(failed ? 'الحركة اتحذفت لكن فشل تحديث الرصيد، راجع الصنف: ' + failed.message : 'تم حذف الحركة وتعديل الرصيد.');
+        refreshAll();
+    }
+
     function computeItemStats(item) {
         let openingQty = Number(item.quantity || 0);
         const minQty = Number(item.min_quantity || 0);
@@ -9534,10 +9590,10 @@ function toggleTrRefField() {
                         <td class="fw-bold text-primary">${payEsc(m.balanceAfter !== undefined ? m.balanceAfter : '-')}</td>
                         <td>${payEsc(m.refCode)}</td>
                         <td>${payEsc(m.person)}</td>
-                        <td>${payEsc(m.note || '-')}</td>
+                        <td>${payEsc(m.note || '-')}</td><td class="no-print">${currentRole === 'main_admin' ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteStockMove(${m.id})">🗑️</button>` : ''}</td>
                     </tr>
                 `;
-            }).join('') : `<tr><td colspan="9" class="text-center text-muted">لا توجد حركات وارد أو منصرف مسجلة</td></tr>`;
+            }).join('') : `<tr><td colspan="10" class="text-center text-muted">لا توجد حركات وارد أو منصرف مسجلة</td></tr>`;
         }
     }
 
@@ -10196,7 +10252,7 @@ function toggleTrRefField() {
         // العملاء والموردين (أرصدة حالية)
         const cust = new Map();
         groupParties('عميل').forEach(g => cust.set(g.name, { n: g.name, t: g.totalAmount, p: g.paidAmount }));
-        cacheJobs.forEach(j => { const nm = (j.client_name || '').trim(); if (!nm) return; const o = cust.get(nm) || { n: nm, t: 0, p: 0 }; o.t += Number(j.price || 0); o.p += Number(safeJson(j.notes).collected_amount || 0); cust.set(nm, o); });
+        cacheJobs.forEach(j => { const nm = (j.client_name || '').trim(); if (!nm) return; const o = cust.get(nm) || { n: nm, t: 0, p: 0 }; o.t += jobSalePrice(j); o.p += Number(safeJson(j.notes).collected_amount || 0); cust.set(nm, o); });
         const custArr = [...cust.values()].map(c => ({ ...c, r: c.t - c.p })).sort((a, b) => b.r - a.r);
         const supArr = groupParties('مورد').map(g => ({ n: g.name, t: g.totalAmount, p: g.paidAmount, r: g.totalAmount - g.paidAmount })).sort((a, b) => b.r - a.r);
         const custT = custArr.reduce((s, c) => s + c.t, 0), custP = custArr.reduce((s, c) => s + c.p, 0);
@@ -10736,7 +10792,7 @@ function toggleTrRefField() {
     function partyBalances(kind) {
         const m = new Map();
         groupParties(kind).forEach(g => m.set(g.name, { n: g.name, ph: g.phone, t: g.totalAmount, p: g.paidAmount }));
-        if (kind === 'عميل') cacheJobs.forEach(j => { const n = (j.client_name || '').trim(); if (!n) return; const o = m.get(n) || { n, ph: '-', t: 0, p: 0 }; o.t += Number(j.price || 0); o.p += Number(safeJson(j.notes).collected_amount || 0); m.set(n, o); });
+        if (kind === 'عميل') cacheJobs.forEach(j => { const n = (j.client_name || '').trim(); if (!n) return; const o = m.get(n) || { n, ph: '-', t: 0, p: 0 }; o.t += jobSalePrice(j); o.p += Number(safeJson(j.notes).collected_amount || 0); m.set(n, o); });
         return [...m.values()];
     }
     function exportCsv(k) {
@@ -10760,7 +10816,16 @@ function toggleTrRefField() {
         return `<h6 class="fw-bold">🔐 قفل الشهور المقفولة</h6><div class="alert alert-info small">الشهر المقفول ممنوع فيه إضافة أو تعديل أو حذف حركات الحسابات والمشتريات. اقفل الشهر بعد مراجعته. (القفل محفوظ على هذا الجهاز.)</div>` +
             tbl2(['الشهر', 'الحالة', 'إجراء'], list.map(m => `<tr><td class="fw-bold">${m}${m === cur ? ' (الحالي)' : ''}</td><td>${lm.includes(m) ? '<span class="text-danger fw-bold">🔒 مقفول</span>' : '<span class="text-success fw-bold">🔓 مفتوح</span>'}</td><td><button class="btn btn-sm ${lm.includes(m) ? 'btn-outline-success' : 'btn-outline-danger'}" onclick="lockToggle('${m}')">${lm.includes(m) ? 'فتح' : 'قفل'}</button></td></tr>`).join(''));
     }
-    function lockToggle(m) { const lm = lockedMonths(), i = lm.indexOf(m); if (i >= 0) lm.splice(i, 1); else lm.push(m); LS.set('erp_locked_months', lm); toolsTab('locks'); }
+    async function lockToggle(m) {
+        const on = !lockedMonths().includes(m);
+        const { error } = on ? await db.from('erp_locked_months').upsert({ month: m }) : await db.from('erp_locked_months').delete().eq('month', m);
+        if (error) { alert('تعذر تغيير القفل (هل شغّلت ملف SQL؟): ' + error.message); return; }
+        await syncLocks(); toolsTab('locks');
+    }
+    async function syncLocks() {
+        const { data, error } = await db.from('erp_locked_months').select('month');
+        if (!error) LS.set('erp_locked_months', (data || []).map(r => r.month));
+    }
 
     /* مسح QR */
     let scanStream = null, scanTimer = null;
@@ -10888,10 +10953,15 @@ function toggleTrRefField() {
     /* ================= النسخة الاحتياطية الأسبوعية (كل خميس) ================= */
     async function fetchAllRows(table) {
         const PAGE = 1000, map = new Map();
+        if (table === 'invoices') await syncLocks();
         for (let from = 0; ; from += PAGE) {
             const { data, error } = await db.from(table).select('*').order('id', { ascending: false }).range(from, from + PAGE - 1);
             if (error) throw error;
-            (data || []).forEach(r => map.set(r.id, r));
+            (data || []).forEach(r => {
+                // منع تشغيل أكواد مكتوبة داخل الخانات
+                if (table !== 'app_records') for (const k in r) if (typeof r[k] === 'string') r[k] = r[k].replace(/</g, '‹').replace(/>/g, '›');
+                map.set(r.id, r);
+            });
             if (!data || data.length < PAGE) break;
         }
         return { data: [...map.values()].sort((a, b) => { const an = Number(a.id), bn = Number(b.id); return (Number.isFinite(an) && Number.isFinite(bn)) ? (bn - an) : String(b.id ?? '').localeCompare(String(a.id ?? '')); }), error: null };
