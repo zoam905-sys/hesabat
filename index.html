@@ -2423,27 +2423,27 @@ html.erp-dark .sidebar img{filter:none}
                                 </div>
 
                                 <div class="table-responsive">
-                                    <table class="table table-bordered table-hover align-middle">
+                                    <table class="table table-bordered table-hover align-middle treasury-main-table" style="min-width:1180px;">
                                         <thead class="thead-ledger">
                                             <tr class="summary-strip-row">
                                                 <td colspan="7" class="text-start">إجمالي حركة الخزنة (شامل الأرصدة الافتتاحية)</td>
-                                                <td id="cash-sum-in" class="text-success">0</td>
-                                                <td id="cash-sum-out" class="text-danger">0</td>
-                                                <td id="cash-sum-bal" class="text-primary">0</td>
+                                                <td id="cash-sum-in" class="text-success text-nowrap">0</td>
+                                                <td id="cash-sum-out" class="text-danger text-nowrap">0</td>
+                                                <td id="cash-sum-bal" class="text-primary text-nowrap">0</td>
                                                 <td class="no-print"></td>
                                             </tr>
                                             <tr>
-                                                <th class="no-print text-center" style="width:34px;"><input type="checkbox" class="form-check-input" title="تحديد الكل" onchange="toggleSelectAllTable('invoices', this)"></th>
-                                                <th>التاريخ</th>
-                                                <th>كود الحركة (مقفل)</th>
-                                                <th>رقم اذن القبض</th>
-                                                <th>رقم اذن الصرف</th>
-                                                <th>البيان / الحساب</th>
-                                                <th>التوجيه وطريقة الدفع</th>
-                                                <th>الوارد (مدين)</th>
-                                                <th>المنصرف (دائن)</th>
-                                                <th>الرصيد</th>
-                                                <th class="no-print">إجراءات</th>
+                                                <th class="no-print text-center" style="width:36px;"><input type="checkbox" class="form-check-input" title="تحديد الكل" onchange="toggleSelectAllTable('invoices', this)"></th>
+                                                <th style="min-width:105px;">التاريخ</th>
+                                                <th style="min-width:120px;">كود الحركة (مقفل)</th>
+                                                <th style="min-width:105px;">رقم اذن القبض</th>
+                                                <th style="min-width:105px;">رقم اذن الصرف</th>
+                                                <th style="min-width:250px;">البيان / الحساب</th>
+                                                <th style="min-width:155px;">التوجيه وطريقة الدفع</th>
+                                                <th style="min-width:105px;">الوارد (مدين)</th>
+                                                <th style="min-width:105px;">المنصرف (دائن)</th>
+                                                <th style="min-width:105px;">الرصيد</th>
+                                                <th class="no-print" style="min-width:180px;">إجراءات</th>
                                             </tr>
                                         </thead>
                                         <tbody id="treasury-body"></tbody>
@@ -7556,17 +7556,18 @@ function showCoaLedger(code, method) {
             list.push({ date: date(r), ref: d.receipt_no || d.payment_no || '-', party: d.party || r.party_name || '-', via: d.direction || '-', desc: d.description || '-', inV, outV, wait, isJe: false });
         });
         getJournalTreasuryLines().filter(jl => methodOfJournalCode(jl.code) === method).forEach(jl => {
-            list.push({ date: jl.date, ref: jl.isOpening ? 'افتتاحي' : 'قيد', party: jl.meta.label, via: method, desc: jl.note, inV: jl.inVal, outV: jl.outVal, wait: false, isJe: true });
+            list.push({ date: jl.date, ref: jl.isOpening ? 'افتتاحي' : 'قيد', party: jl.meta.label, via: method, desc: jl.note, inV: jl.inVal, outV: jl.outVal, wait: false, isJe: true, journalId: jl.journalId });
         });
         list.sort((a, b) => a.date.localeCompare(b.date));
         let balance = 0, sumIn = 0, sumOut = 0;
         const body = list.map(x => {
             if (!x.wait) { sumIn += x.inV; sumOut += x.outV; balance += x.inV - x.outV; }
-            return `<tr class="${x.wait ? 'table-warning' : (x.isJe ? 'table-success-subtle' : '')}"><td>${payEsc(x.date)}</td><td>${payEsc(x.ref)}</td><td>${payEsc(x.party)}</td><td>${payEsc(x.via)}</td><td class="text-start">${payEsc(x.desc)}${x.wait ? ' <b>(منتظر)</b>' : ''}${x.isJe ? ' <span class="badge bg-success-subtle text-success border">قيد</span>' : ''}</td><td class="text-success">${x.inV ? fmt(x.inV) : ''}</td><td class="text-danger">${x.outV ? fmt(x.outV) : ''}</td><td class="fw-bold">${fmt(balance)}</td></tr>`;
-        }).join('') || '<tr><td colspan="8" class="text-muted">لا توجد حركات مسجلة بهذه الوسيلة</td></tr>';
+            const delBtn = x.isJe && x.journalId ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="حذف الرصيد الافتتاحي / القيد" data-je-id="${payEsc(String(x.journalId))}" data-method="${payEsc(method)}" onclick="finDelete(this.dataset.jeId).then(ok => { if (ok) showCoaLedger(null, this.dataset.method); })">🗑️ حذف</button>` : '';
+            return `<tr class="${x.wait ? 'table-warning' : (x.isJe ? 'table-success-subtle' : '')}"><td>${payEsc(x.date)}</td><td>${payEsc(x.ref)}</td><td>${payEsc(x.party)}</td><td>${payEsc(x.via)}</td><td class="text-start">${payEsc(x.desc)}${x.wait ? ' <b>(منتظر)</b>' : ''}${x.isJe ? ' <span class="badge bg-success-subtle text-success border">قيد</span>' : ''}</td><td class="text-success">${x.inV ? fmt(x.inV) : ''}</td><td class="text-danger">${x.outV ? fmt(x.outV) : ''}</td><td class="fw-bold">${fmt(balance)}</td><td class="no-print text-nowrap">${delBtn}</td></tr>`;
+        }).join('') || '<tr><td colspan="9" class="text-muted">لا توجد حركات مسجلة بهذه الوسيلة</td></tr>';
         document.getElementById('coa-ledger-body').innerHTML = `<h5 class="fw-bold mb-1">سجل وسيلة الدفع: ${payEsc(method)}</h5>
             <div class="small mb-2">وارد: <b>${fmt(sumIn)}</b> — منصرف: <b>${fmt(sumOut)}</b> — الرصيد: <b>${fmt(balance)} ج.م</b></div>
-            <div class="table-responsive"><table class="table table-sm table-bordered align-middle text-center" style="min-width:720px"><thead><tr><th>التاريخ</th><th>المرجع</th><th>الجهة</th><th>الوسيلة</th><th>البيان</th><th>وارد</th><th>منصرف</th><th>الرصيد</th></tr></thead><tbody>${body}</tbody></table></div>`;
+            <div class="table-responsive"><table class="table table-sm table-bordered align-middle text-center" style="min-width:760px"><thead><tr><th>التاريخ</th><th>المرجع</th><th>الجهة</th><th>الوسيلة</th><th>البيان</th><th>وارد</th><th>منصرف</th><th>الرصيد</th><th class="no-print">إجراء</th></tr></thead><tbody>${body}</tbody></table></div>`;
         document.getElementById('coa-ledger').classList.remove('d-none');
         return;
     }
@@ -7579,7 +7580,7 @@ function showCoaLedger(code, method) {
     entries.forEach(e => {
         e.lines.forEach(([acc, d, c]) => {
             if (coaKey(acc) !== target) return;
-            lines.push({ date: e.date, note: e.note, source: e.source, isOpening: e.isOpening, dr: Number(d) || 0, cr: Number(c) || 0 });
+            lines.push({ date: e.date, note: e.note, source: e.source, isOpening: e.isOpening, ref: e.ref || '', dr: Number(d) || 0, cr: Number(c) || 0 });
         });
     });
     const srcBadge = x => {
@@ -7595,6 +7596,7 @@ function showCoaLedger(code, method) {
     const body = lines.map(x => {
         sumDr += x.dr; sumCr += x.cr;
         run += normal === 'dr' ? (x.dr - x.cr) : (x.cr - x.dr);
+        const delBtn = x.ref ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="حذف الرصيد الافتتاحي / القيد" data-je-id="${payEsc(String(x.ref))}" data-coa="${payEsc(target)}" onclick="finDelete(this.dataset.jeId).then(ok => { if (ok) showCoaLedger(this.dataset.coa); })">🗑️ حذف</button>` : '';
         return `<tr class="${x.isOpening ? 'table-success' : ''}">
             <td class="text-nowrap">${payEsc(x.date)}</td>
             <td>${srcBadge(x)}</td>
@@ -7602,8 +7604,9 @@ function showCoaLedger(code, method) {
             <td class="text-success fw-bold">${x.dr ? fmt(x.dr) : ''}</td>
             <td class="text-danger fw-bold">${x.cr ? fmt(x.cr) : ''}</td>
             <td class="fw-bold ${run < 0 ? 'text-danger' : ''}">${fmt(Math.abs(run))} ${run >= 0 ? (normal === 'dr' ? 'مدين' : 'دائن') : (normal === 'dr' ? 'دائن' : 'مدين')}</td>
+            <td class="no-print text-nowrap">${delBtn}</td>
         </tr>`;
-    }).join('') || '<tr><td colspan="6" class="text-muted">لا توجد حركات أو أرصدة افتتاحية على هذا الحساب بعد</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="text-muted">لا توجد حركات أو أرصدة افتتاحية على هذا الحساب بعد</td></tr>';
 
     const quickObBtn = (![FIN_OPEN_EQ_CODE, FIN_SUSPENSE_CODE, 'n7-3'].includes(target))
         ? `<button type="button" class="btn btn-sm btn-success fw-bold" onclick="document.getElementById('coa-ledger').classList.add('d-none'); openOpeningBalanceWizard('${payEsc(target)}')">⚙️ إضافة رصيد افتتاحي لهذا الحساب</button>`
@@ -7617,7 +7620,7 @@ function showCoaLedger(code, method) {
             ${quickObBtn}
         </div>
         <div class="small mb-2 p-2 rounded bg-light border">إجمالي مدين: <b>${fmt(sumDr)}</b> — إجمالي دائن: <b>${fmt(sumCr)}</b> — الرصيد الحالي: <b>${fmt(Math.abs(run))} ج.م (${run >= 0 ? (normal === 'dr' ? 'مدين' : 'دائن') : (normal === 'dr' ? 'دائن' : 'مدين')})</b></div>
-        <div class="table-responsive"><table class="table table-sm table-bordered align-middle text-center" style="min-width:680px"><thead><tr><th>التاريخ</th><th>المصدر</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${body}</tbody></table></div>`;
+        <div class="table-responsive"><table class="table table-sm table-bordered align-middle text-center" style="min-width:720px"><thead><tr><th>التاريخ</th><th>المصدر</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th><th class="no-print">إجراء</th></tr></thead><tbody>${body}</tbody></table></div>`;
     document.getElementById('coa-ledger').classList.remove('d-none');
 }
 function printCoaLedger() {
@@ -8201,7 +8204,8 @@ function toggleTrRefField() {
                         <td class="text-danger fw-bold">${jl.outVal ? jl.outVal.toLocaleString() : ''}</td>
                         <td class="fw-bold">${running.toLocaleString()}</td>
                         <td class="no-print text-nowrap">
-                            <button type="button" class="btn btn-sm btn-outline-success fw-bold py-0 px-2" onclick="openFinance(document.getElementById('submenu-acc-finance'))">📒 عرض/تعديل بالمركز المالي</button>
+                            <button type="button" class="btn btn-sm btn-outline-success fw-bold py-0 px-2 me-1" onclick="openFinance(document.getElementById('submenu-acc-finance'))">📒 عرض بالمركز المالي</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger fw-bold py-0 px-2" title="حذف الرصيد الافتتاحي / القيد" data-je-id="${payEsc(String(jl.journalId))}" onclick="finDelete(this.dataset.jeId)">🗑️ حذف</button>
                         </td>
                     </tr>
                 `;
@@ -9069,39 +9073,54 @@ function toggleTrRefField() {
     }
 
     /* ================= جلب البيانات وتحديث كافة الواجهات ================= */
+    let _refreshInFlight = null;
+    let _refreshQueued = false;
     async function refreshAll() {
-        setStatus('🔄 جاري المزامنة...');
-        try {
-            const [jRes, iRes, pRes, aRes] = await Promise.all([
-                fetchAllRows('job_orders'), fetchAllRows('inventory'), fetchAllRows('purchase_orders'), fetchAllRows('invoices')
-            ]);
-
-            if (jRes.error) throw jRes.error;
-            if (iRes.error) throw iRes.error;
-            if (pRes.error) throw pRes.error;
-            if (aRes.error) throw aRes.error;
-
-            cacheJobs = jRes.data || [];
-            cacheInv = iRes.data || [];
-            cachePOs = pRes.data || [];
-            cacheAccs = aRes.data || [];
-
+        if (_refreshInFlight) { _refreshQueued = true; return _refreshInFlight; }
+        _refreshInFlight = (async () => {
+            setStatus('🔄 جاري المزامنة...');
             try {
-                const jeRes = await fetchAllRows('journal_entries');
-                cacheJournalEntries = jeRes.data || [];
-                journalEntriesError = false;
-            } catch (jeErr) {
-                console.warn('journal_entries fetch warning:', jeErr);
-                cacheJournalEntries = [];
-                journalEntriesError = true;
-            }
+                const [jRes, iRes, pRes, aRes] = await Promise.all([
+                    fetchAllRows('job_orders'), fetchAllRows('inventory'), fetchAllRows('purchase_orders'), fetchAllRows('invoices')
+                ]);
 
-            updatePartyDatalists();
-            renderAll();
-            setStatus('متصل بقاعدة البيانات • مباشر');
-        } catch (err) {
-            console.error(err);
-            setStatus('خطأ في الاتصال بقاعدة البيانات', true);
+                if (jRes.error) throw jRes.error;
+                if (iRes.error) throw iRes.error;
+                if (pRes.error) throw pRes.error;
+                if (aRes.error) throw aRes.error;
+
+                cacheJobs = jRes.data || [];
+                cacheInv = iRes.data || [];
+                cachePOs = pRes.data || [];
+                cacheAccs = aRes.data || [];
+
+                try {
+                    const jeRes = await fetchAllRows('journal_entries');
+                    cacheJournalEntries = jeRes.data || [];
+                    journalEntriesError = false;
+                } catch (jeErr) {
+                    console.warn('journal_entries fetch warning:', jeErr);
+                    cacheJournalEntries = [];
+                    journalEntriesError = true;
+                }
+
+                updatePartyDatalists();
+                renderAll();
+                if (typeof window.syncTopScrollbars === 'function') window.syncTopScrollbars();
+                setStatus('متصل بقاعدة البيانات • مباشر');
+            } catch (err) {
+                console.error(err);
+                setStatus('خطأ في الاتصال بقاعدة البيانات', true);
+            }
+        })();
+        try {
+            await _refreshInFlight;
+        } finally {
+            _refreshInFlight = null;
+            if (_refreshQueued) {
+                _refreshQueued = false;
+                refreshAll();
+            }
         }
     }
 
@@ -11876,7 +11895,7 @@ function toggleTrRefField() {
     [["all", "كل الأقسام"], ...Object.entries(ROLE_LABELS).filter(([k]) => k !== role)].forEach(([k, v]) => { const o = new Option(v, k); o.dataset.label = v; $("chat-to").add(o); });
     load();
   }, 500);
-  setInterval(() => { if (!document.hidden) load(); }, 10000);   // احتياطي لو التحديث اللحظي وقف
+  setInterval(() => { if (!document.hidden) load(); }, 30000);   // احتياطي لو التحديث اللحظي وقف
   try { db.channel("erp-chat").on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, load).subscribe(); } catch (e) { console.warn(e); }
 
   $("chat-fab").onclick = () => { $("chat-panel").classList.toggle("d-none"); document.getElementById("voice-panel")?.classList.add("d-none"); render(); load(); };
@@ -12346,11 +12365,37 @@ body[data-skin] .erp-topbar{border-bottom:3px solid var(--ac)}
     // تحديث ملخص الأرصدة الموجودة داخل معالج الأرصدة الافتتاحية
     const infoBox = $("fin-ob-existing-info");
     if (infoBox) {
+      const savedOpens = (cacheJournalEntries || []).filter(m => {
+        const ns = String(m.note || "");
+        return ns.startsWith("رصيد افتتاحي") || ns.includes("أرصدة افتتاحية");
+      }).sort((a, b) => String(b.entry_date || "").localeCompare(String(a.entry_date || "")));
+      const savedListHtml = savedOpens.length ? `
+        <div class="mt-3">
+          <div class="small fw-bold text-success mb-1">الأرصدة الافتتاحية المسجّلة حالياً (${savedOpens.length}):</div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0 bg-white">
+              <thead class="table-light"><tr><th>التاريخ</th><th>البيان</th><th>البنود / المبلغ</th><th class="no-print text-center" style="width:140px">حذف</th></tr></thead>
+              <tbody>${savedOpens.map(m => {
+                const rawLines = Array.isArray(m.lines) ? m.lines : safeJson(m.lines);
+                const sumDr = Array.isArray(rawLines) ? rawLines.reduce((s, l) => s + num(l.dr), 0) : 0;
+                const details = Array.isArray(rawLines) ? rawLines.map(l => `${nameOf(l.acc)}: ${f(num(l.dr) || num(l.cr))} (${num(l.dr) > 0 ? 'مدين' : 'دائن'})`).join(' • ') : '';
+                return `<tr>
+                  <td class="text-nowrap small">${esc(m.entry_date || '-')}</td>
+                  <td class="small fw-bold">${esc(m.note || 'رصيد افتتاحي')}</td>
+                  <td class="small">${esc(details)}<div class="text-muted">إجمالي القيد: <b>${f(sumDr)} ج.م</b></div></td>
+                  <td class="no-print text-center text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold py-0 px-2" data-je-id="${esc(String(m.id))}" onclick="finDelete(this.dataset.jeId)">🗑️ حذف الرصيد</button>
+                  </td>
+                </tr>`;
+              }).join('')}</tbody>
+            </table>
+          </div>
+        </div>` : '';
       infoBox.innerHTML = `<div class="d-flex flex-wrap gap-2 small">
         <span class="badge bg-light text-dark border px-2 py-1">أرصدة أول مدة مسجلة بكشوف العملاء: <b>${f(custOpenAmt)}</b> ج.م (لا تُعد إدخالها هنا)</span>
         <span class="badge bg-light text-dark border px-2 py-1">أرصدة أول مدة مسجلة بكشوف الموردين: <b>${f(supOpenAmt)}</b> ج.م (لا تُعد إدخالها هنا)</span>
         <span class="badge bg-light text-dark border px-2 py-1">قيمة المخزن الحالية: <b>${f(invVal)}</b> ج.م</span>
-      </div>`;
+      </div>${savedListHtml}`;
     }
   }
 
@@ -12358,6 +12403,7 @@ body[data-skin] .erp-topbar{border-bottom:3px solid var(--ac)}
     entries = buildFinanceEntries();
     draw();
     renderTreasury();
+    if (typeof renderChartOfAccounts === "function") renderChartOfAccounts();
     renderReports();
     renderReportsDashboard();
     renderDashboard();
@@ -12603,11 +12649,15 @@ body[data-skin] .erp-topbar{border-bottom:3px solid var(--ac)}
   };
 
   window.finDelete = async function (id) {
-    if (!(await uiConfirm("حذف هذا القيد اليدوي / الافتتاحي؟ سيتم تحديث الخزنة والشجرة والمركز المالي تلقائياً."))) return;
+    if (!id) return false;
+    const hit = (cacheJournalEntries || []).find(m => String(m.id) === String(id));
+    const label = hit?.note ? `«${hit.note}»` : "هذا القيد الافتتاحي / اليدوي";
+    if (!(await uiConfirm(`حذف ${label}؟\nسيتم تحديث الخزنة وشجرة الحسابات والمركز المالي تلقائياً.`))) return false;
     const { error } = await db.from("journal_entries").delete().eq("id", id);
-    if (error) return alert(error.message);
+    if (error) { alert("تعذر الحذف: " + error.message); return false; }
     await renderFinance();
     refreshAllAndFinance();
+    return true;
   };
 
   window.openFinance = function (btn) {
@@ -12919,65 +12969,181 @@ body:not([data-skin]) .sidebar{background:linear-gradient(180deg,#14213d,#1b2d52
 #sec-dashboard .erp-kpi::after{content:"";position:absolute;top:-60%;bottom:-60%;width:40%;left:-70%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:rotate(18deg);transition:left .7s}
 #sec-dashboard .erp-kpi:hover::after{left:130%}
 /* ملخص الأقسام وكروت الماكينات بألوان مختلفة */
-.fx{transition:transform .25s cubic-bezier(.3,1.6,.5,1),box-shadow .25s,filter .25s!important;transform-style:preserve-3d;will-change:transform}
-.fx:hover{box-shadow:0 18px 34px rgba(30,58,138,.28)!important;filter:saturate(1.2);z-index:3}
+.fx{transition:transform .16s ease,box-shadow .16s ease!important}
+.fx:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(30,58,138,.18)!important;z-index:2}
 #mch-cards>div,#mch-kpis>div>div,#an-body .card-box .fs-5{border-top:4px solid hsl(var(--h,220) 75% 52%)!important}
 .erp-content .card-box{border-top:3px solid hsl(var(--h,220) 70% 58%)!important}
 .erp-content .card-box h5,.erp-content .card-box h6{color:hsl(var(--h,220) 60% 34%)}
-/* الجداول */
-.erp-content .table thead th{background:linear-gradient(90deg,#1e3a8a,#0f766e)!important;color:#fff!important}
-.erp-content .table tbody tr{transition:transform .2s,background-color .2s,box-shadow .2s}
-.erp-content .table tbody tr:hover{background:#e0ecff!important;transform:scale(1.008);box-shadow:inset -5px 0 0 #2563eb,0 4px 12px rgba(37,99,235,.18)}
-/* الأزرار والقائمة */
-.erp-content .btn:hover,.modal .btn:hover{transform:translateY(-3px) scale(1.05);box-shadow:0 8px 18px rgba(16,24,40,.25)}
-.sidebar .nav-btn:hover,.sidebar .nav-subbtn:hover{transform:translateX(-8px) scale(1.03);background:linear-gradient(90deg,#2563eb,#0d9488)!important;color:#fff!important}
-.sidebar .nav-btn:hover .ic,.sidebar .nav-subbtn:hover .ic{animation:spinpop .6s ease}
-.euc-side{transition:transform .4s}.euc-side:hover{transform:rotate(-6deg) scale(1.15)}
-.form-control,.form-select{transition:box-shadow .2s,transform .2s}
-.form-control:hover,.form-select:hover{box-shadow:0 0 0 4px rgba(37,99,235,.15);transform:translateY(-1px)}
-.topbar-title,.section-header h4{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#0d9488,#1d4ed8);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:flow 8s linear infinite}
-.section-box:not(.d-none) .card-box,.section-box:not(.d-none) .erp-kpi{animation:bounce-in .55s cubic-bezier(.3,1.5,.5,1) backwards;animation-delay:var(--d,0s)}
-.ripple{position:fixed;z-index:30000;width:16px;height:16px;margin:-8px;border-radius:50%;pointer-events:none;border:3px solid #3b82f6;animation:ripple .6s ease-out forwards}
+/* الجداول — بدون اهتزاز/تكبير صفوف عند المرور لتحسين السرعة والوضوح */
+.erp-content .table thead th{background:linear-gradient(90deg,#1e3a8a,#0f766e)!important;color:#fff!important;white-space:nowrap;padding:11px 10px;font-size:13px;letter-spacing:.1px}
+.erp-content .table tbody tr{transition:background-color .12s ease}
+.erp-content .table tbody tr:hover{background:#e0ecff!important;box-shadow:inset -4px 0 0 #2563eb}
+.erp-content .table tbody tr:nth-child(even){background-color:#f8fafc}
+.erp-content .table td{padding:9px 10px}
+/* تنسيق جدول الخزنة بحيث لا تنكسر التواريخ أو الأكواد أو البيان */
+.treasury-main-table td:nth-child(2),
+.treasury-main-table td:nth-child(3),
+.treasury-main-table td:nth-child(4),
+.treasury-main-table td:nth-child(5),
+.treasury-main-table td:nth-child(8),
+.treasury-main-table td:nth-child(9),
+.treasury-main-table td:nth-child(10),
+.treasury-main-table td:nth-child(11){white-space:nowrap}
+.treasury-main-table td:nth-child(6){text-align:right!important;min-width:250px;line-height:1.6}
+.locked-code-badge{white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+/* الأزرار والقائمة — حركة خفيفة وسريعة بدون إعادة رسم ثقيلة */
+.erp-content .btn:hover,.modal .btn:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(16,24,40,.16)}
+.sidebar .nav-btn:hover,.sidebar .nav-subbtn:hover{transform:translateX(-3px);background:linear-gradient(90deg,#2563eb,#0d9488)!important;color:#fff!important}
+.euc-side{transition:transform .25s}.euc-side:hover{transform:scale(1.06)}
+.form-control,.form-select{transition:box-shadow .15s,border-color .15s}
+.form-control:hover,.form-select:hover{box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.topbar-title,.section-header h4{background:linear-gradient(90deg,#1d4ed8,#0f766e);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+.section-box:not(.d-none){animation:soft .18s ease-out backwards}
 html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;transition:none!important}
+
+/* ====== شريط سحب (Scrollbar) كبير وعريض وملوّن لسهولة التحكم ====== */
+::-webkit-scrollbar{width:14px;height:14px}
+::-webkit-scrollbar-track{background:#e2e8f0;border-radius:10px}
+::-webkit-scrollbar-thumb{background:linear-gradient(135deg,#2563eb,#0d9488);border-radius:10px;border:2px solid #e2e8f0}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(135deg,#1d4ed8,#0f766e)}
+::-webkit-scrollbar-thumb:active{background:#1e3a8a}
+
+.table-responsive,.top-hscroll{
+  scrollbar-width:auto;
+  scrollbar-color:#2563eb #dbeafe;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
 }
-@keyframes spinpop{50%{transform:rotate(180deg) scale(1.45)}100%{transform:rotate(360deg)}}
-@keyframes flow{to{background-position:300% 0}}
-@keyframes bounce-in{from{opacity:0;transform:translateY(30px) scale(.94)}to{opacity:1;transform:none}}
-@keyframes ripple{to{transform:scale(6);opacity:0}}
+.table-responsive::-webkit-scrollbar,.top-hscroll::-webkit-scrollbar{height:20px;width:16px}
+.table-responsive::-webkit-scrollbar-track,.top-hscroll::-webkit-scrollbar-track{
+  background:#dbeafe;
+  border-radius:12px;
+  border:2px solid #bfdbfe;
+  box-shadow:inset 0 1px 3px rgba(30,58,138,.12);
+}
+.table-responsive::-webkit-scrollbar-thumb,.top-hscroll::-webkit-scrollbar-thumb{
+  background:linear-gradient(90deg,#2563eb 0%,#0891b2 50%,#0d9488 100%);
+  border-radius:12px;
+  border:3px solid #dbeafe;
+  min-width:64px;
+  min-height:48px;
+  box-shadow:0 2px 6px rgba(37,99,235,.35);
+}
+.table-responsive::-webkit-scrollbar-thumb:hover,.top-hscroll::-webkit-scrollbar-thumb:hover{
+  background:linear-gradient(90deg,#1d4ed8 0%,#0e7490 50%,#0f766e 100%);
+}
+.table-responsive::-webkit-scrollbar-thumb:active,.top-hscroll::-webkit-scrollbar-thumb:active{
+  background:linear-gradient(90deg,#1e3a8a,#115e59);
+}
+.top-hscroll{
+  height:24px;
+  margin-bottom:6px;
+  border-radius:12px;
+  overflow-y:hidden;
+  background:#eff6ff;
+  border:1px solid #bfdbfe;
+  display:none;
+}
+.top-hscroll>div{height:1px}
+}
+@media print{.top-hscroll{display:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script>
 (function () {
   const CARDS = "#sec-dashboard .erp-kpi, #sec-dashboard .card-box [onclick], #mch-cards>div, #mch-kpis>div>div, #an-body .col-6>.card-box";
   const off = () => document.documentElement.classList.contains("no-fx");
-  // ألوان مختلفة وترتيب ظهور لكل كارت
+  // ألوان مختلفة للكروت عند فتح كل قسم (بدون فحص مستمر كل 800ms لتسريع الواجهة)
   const paint = () => {
     document.querySelectorAll(".section-box:not(.d-none) .card-box, .section-box:not(.d-none) .erp-kpi, #mch-cards>div, #mch-kpis>div>div").forEach((el, i) => {
       if (el.dataset.fx) return; el.dataset.fx = "1";
-      el.style.setProperty("--h", (i * 67 + 215) % 360); el.style.setProperty("--d", Math.min(i, 10) * 0.06 + "s");
+      el.style.setProperty("--h", (i * 67 + 215) % 360);
     });
-    document.querySelectorAll(CARDS).forEach(el => el.classList.add("fx"));
+    document.querySelectorAll(CARDS).forEach(el => { if (!el.classList.contains("fx")) el.classList.add("fx"); });
   };
-  setInterval(paint, 800); paint();
-  // ميلان ثلاثي الأبعاد مع حركة الماوس
-  let last = null;
-  document.addEventListener("mousemove", e => {
-    const card = off() ? null : e.target.closest?.(".fx");
-    if (last && last !== card) last.style.transform = "";
-    last = card; if (!card) return;
-    const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    card.style.transform = `perspective(600px) rotateY(${x * 14}deg) rotateX(${-y * 14}deg) translateY(-6px) scale(1.04)`;
-  });
-  // موجة عند الضغط
-  document.addEventListener("pointerdown", e => {
-    if (off()) return;
-    const d = document.createElement("span"); d.className = "ripple"; d.style.left = e.clientX + "px"; d.style.top = e.clientY + "px";
-    document.body.appendChild(d); setTimeout(() => d.remove(), 650);
-  });
+  paint();
+  // شريط سحب أفقي علوي متزامن مع كل جدول عريض لسهولة السحب من فوق وتحت
+  const scrollPairs = [];
+  let syncRaf = 0;
+  function attachTopScrollbars() {
+    document.querySelectorAll(".erp-content .table-responsive").forEach(wrap => {
+      if (wrap.dataset.topScrollReady) return;
+      wrap.dataset.topScrollReady = "1";
+      const bar = document.createElement("div");
+      bar.className = "top-hscroll no-print";
+      bar.title = "اسحب يميناً أو يساراً للتنقل في الجدول";
+      const spacer = document.createElement("div");
+      bar.appendChild(spacer);
+      wrap.parentNode.insertBefore(bar, wrap);
+      let locking = false;
+      bar.addEventListener("scroll", () => {
+        if (locking) return; locking = true;
+        wrap.scrollLeft = bar.scrollLeft;
+        requestAnimationFrame(() => { locking = false; });
+      }, { passive: true });
+      wrap.addEventListener("scroll", () => {
+        if (locking) return; locking = true;
+        bar.scrollLeft = wrap.scrollLeft;
+        requestAnimationFrame(() => { locking = false; });
+      }, { passive: true });
+      scrollPairs.push({ wrap, bar, spacer });
+    });
+  }
+  function updateTopScrollbars() {
+    attachTopScrollbars();
+    scrollPairs.forEach(({ wrap, bar, spacer }) => {
+      if (wrap.offsetParent === null) { bar.style.display = "none"; return; }
+      const overflow = wrap.scrollWidth > wrap.clientWidth + 4;
+      bar.style.display = overflow ? "block" : "none";
+      if (overflow) {
+        spacer.style.width = wrap.scrollWidth + "px";
+        bar.scrollLeft = wrap.scrollLeft;
+      }
+    });
+  }
+  window.syncTopScrollbars = () => {
+    if (syncRaf) return;
+    syncRaf = requestAnimationFrame(() => {
+      syncRaf = 0;
+      paint();
+      updateTopScrollbars();
+    });
+  };
+  window.addEventListener("resize", window.syncTopScrollbars, { passive: true });
+  // مزامنة تلقائية عند تبديل التبويبات أو إضافة صفوف جديدة للجدول
+  const _origSwitchTab = window.switchTab;
+  if (typeof _origSwitchTab === "function") {
+    window.switchTab = function (...args) {
+      const res = _origSwitchTab.apply(this, args);
+      window.syncTopScrollbars();
+      setTimeout(window.syncTopScrollbars, 180);
+      return res;
+    };
+  }
+  const _origSwitchAccSubTab = window.switchAccSubTab;
+  if (typeof _origSwitchAccSubTab === "function") {
+    window.switchAccSubTab = function (...args) {
+      const res = _origSwitchAccSubTab.apply(this, args);
+      window.syncTopScrollbars();
+      setTimeout(window.syncTopScrollbars, 120);
+      return res;
+    };
+  }
+  const _origRenderAll = window.renderAll;
+  if (typeof _origRenderAll === "function") {
+    window.renderAll = function (...args) {
+      const res = _origRenderAll.apply(this, args);
+      window.syncTopScrollbars();
+      return res;
+    };
+  }
+  setTimeout(window.syncTopScrollbars, 350);
+  setInterval(() => { if (!document.hidden) updateTopScrollbars(); }, 3000);
   const toggle = on => { document.documentElement.classList.toggle("no-fx", !on); try { localStorage.setItem("erp_no_fx", on ? "" : "1"); } catch (e) { console.warn(e); } };
   try { toggle(!localStorage.getItem("erp_no_fx")); } catch (e) { console.warn(e); }
   const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-outline-secondary w-100 mt-2"; b.textContent = "✨ تشغيل / إيقاف الحركة";
   b.onclick = () => toggle(off());
-  document.getElementById("theme-pop").appendChild(b);
+  document.getElementById("theme-pop")?.appendChild(b);
 })();
 </script>
 <style>
@@ -13113,7 +13279,7 @@ html.no-fx *,html.no-fx *::before,html.no-fx *::after{animation:none!important;t
     if (asked) asks.filter(r => !asked.has(r.id)).forEach(r => alert(`📨 طلب ${r.type} جديد من ${of("emp").find(e => e.id === r.emp)?.name || ""}`));
     asked = new Set(asks.map(r => r.id));
     if (!$("sec-attend").classList.contains("d-none")) { drawFeed(); drawReq(); }
-  }, 15000);
+  }, 30000);
 
   // ===== طلبات العمال من الموبايل =====
   function drawReq() {
